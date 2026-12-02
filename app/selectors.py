@@ -333,9 +333,24 @@ class TikTokStudioSelectors:
         "div[class*='product-tag']",
     ]
 
+    # Onboarding / Joyride Overlays
+    OVERLAY_DISMISS_BUTTON = [
+        "#react-joyride-portal button[data-action='skip']",
+        "#react-joyride-portal button[data-action='close']",
+        "#react-joyride-portal button:has-text('Đã hiểu')",
+        "#react-joyride-portal button:has-text('Got it')",
+        "#react-joyride-portal button:has-text('Bỏ qua')",
+        "#react-joyride-portal button:has-text('Skip')",
+        "#react-joyride-portal button:has-text('Đóng')",
+        "#react-joyride-portal button:has-text('Close')",
+        "button:has-text('Đã hiểu')",
+        "button:has-text('Got it')",
+    ]
+
     # Publish / Save Draft
     SAVE_DRAFT_BUTTON = [
         "button:has-text('Lưu bản nháp')",
+        "button:has-text('Lưu nháp')",
         "button:has-text('Save draft')",
         "button:has-text('Nháp')",
         "button:has-text('Draft')",

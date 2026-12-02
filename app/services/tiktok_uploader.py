@@ -37,6 +37,35 @@ class UploadResult:
     screenshot_path: Optional[Path] = None
 
 
+async def _dismiss_tiktok_overlays(page: Page) -> None:
+    """Dismiss TikTok Studio react-joyride onboarding tours or info modals."""
+    for _ in range(4):
+        dismissed_any = False
+        for sel in TikTokStudioSelectors.OVERLAY_DISMISS_BUTTON:
+            try:
+                loc = page.locator(sel).first
+                if await loc.count() > 0 and await loc.is_visible():
+                    await loc.click(timeout=1500)
+                    dismissed_any = True
+                    await page.wait_for_timeout(400)
+            except Exception:
+                continue
+        if not dismissed_any:
+            break
+
+    # Remove stubborn joyride backdrop portal if still blocking pointer events
+    try:
+        has_joyride = await page.locator("#react-joyride-portal, .react-joyride__overlay").count()
+        if has_joyride > 0:
+            await page.evaluate(
+                "() => { document.getElementById('react-joyride-portal')?.remove(); "
+                "document.querySelectorAll('.react-joyride__overlay').forEach(e => e.remove()); }"
+            )
+            await page.wait_for_timeout(300)
+    except Exception:
+        pass
+
+
 async def _wait_for_video_upload_complete(page: Page, work_dir: Path) -> None:
     """Poll until TikTok Studio indicates the video upload has reached 100%."""
     elapsed = 0
@@ -207,21 +236,31 @@ async def upload_to_tiktok(
         logger.info("Uploaded %s to TikTok Studio, waiting for processing...", video_path.name)
         await page.wait_for_timeout(3000)
 
-        # Fill caption
-        if not await fill_first(page, TikTokStudioSelectors.CAPTION_EDITOR, caption, timeout_ms=6000):
-            logger.warning("Caption editor was not immediately editable; retrying after upload wait.")
+        # Dismiss any TikTok Studio onboarding tour (react-joyride) that appears post-upload
+        await _dismiss_tiktok_overlays(page)
+
+        # Fill caption (non-fatal if editor is still initializing during upload)
+        try:
+            if not await fill_first(page, TikTokStudioSelectors.CAPTION_EDITOR, caption, timeout_ms=5000):
+                logger.warning("Caption editor was not immediately editable; retrying after upload wait.")
+        except Exception as exc:
+            logger.warning("Initial caption fill skipped (%s); will retry after upload completes.", exc)
 
         # Wait until video upload reaches 100%
         await _wait_for_video_upload_complete(page, work_dir)
+        await _dismiss_tiktok_overlays(page)
 
         # Ensure caption is populated
-        await fill_first(page, TikTokStudioSelectors.CAPTION_EDITOR, caption, timeout_ms=3000)
+        await fill_first(page, TikTokStudioSelectors.CAPTION_EDITOR, caption, timeout_ms=4000)
 
         # Attach affiliate product link
         cart_attached = await _attach_affiliate_product(page, product_id, keyword)
 
         # SURVIVAL SAFETY RULE: Never post without cart link!
         if not cart_attached:
+            await page.keyboard.press("Escape")
+            await page.wait_for_timeout(500)
+            await _dismiss_tiktok_overlays(page)
             shot = await capture_screenshot(page, work_dir / "cart_attach_failed.png")
             await _save_as_draft(page, work_dir)
             return UploadResult(
