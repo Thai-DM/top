@@ -381,6 +381,7 @@ async def _run_flow_once(
 
         # Poll wall-clock up to RENDER_TIMEOUT_SECONDS for newly rendered video
         start_ts = time.monotonic()
+        active_target_src: Optional[str] = None
         output_video_path.parent.mkdir(parents=True, exist_ok=True)
         while (time.monotonic() - start_ts) < RENDER_TIMEOUT_SECONDS:
             await page.wait_for_timeout(POLL_INTERVAL_SECONDS * 1000)
@@ -415,50 +416,77 @@ async def _run_flow_once(
                     except Exception:
                         pass
 
-            # 1) Check every newly appeared /asb/ thumbnail in the Video tab / chat
-            candidate_thumbs = []
-            for sel in GoogleFlowSelectors.VIDEO_THUMBNAIL_IMG:
-                try:
-                    for thumb in await page.locator(sel).all():
-                        t_src = await thumb.get_attribute("src")
-                        if t_src and t_src not in existing_video_thumbs and await thumb.is_visible():
-                            candidate_thumbs.append((thumb, t_src))
-                except Exception:
-                    continue
+                # Find ONE unseen /asb/ thumbnail and click it to open /edit/
+                target_thumb = None
+                target_src = None
+                for sel in GoogleFlowSelectors.VIDEO_THUMBNAIL_IMG:
+                    try:
+                        for thumb in await page.locator(sel).all():
+                            t_src = await thumb.get_attribute("src")
+                            if t_src and t_src not in existing_video_thumbs and await thumb.is_visible():
+                                target_thumb = thumb
+                                target_src = t_src
+                                break
+                    except Exception:
+                        continue
+                    if target_thumb is not None:
+                        break
 
-            for thumb, t_src in candidate_thumbs:
-                try:
-                    logger.info("Detected new Flow video thumbnail (%ds); opening detail view...", elapsed)
-                    await thumb.click(timeout=4000)
-                    await page.wait_for_timeout(2500)
+                if target_thumb is not None and target_src is not None:
+                    try:
+                        active_target_src = target_src
+                        logger.info("Detected new Flow video thumbnail (%ds); opening detail view...", elapsed)
+                        await target_thumb.click(timeout=4000)
+                        await page.wait_for_timeout(3000)
+                    except Exception as exc:
+                        logger.debug("Clicking Flow thumbnail failed: %s", exc)
+                        existing_video_thumbs.add(target_src)
+                        active_target_src = None
+                        continue
 
-                    # Check for rendered <video src> inside the opened /edit/ view
-                    for sel in GoogleFlowSelectors.VIDEO_ELEMENT:
+            # When inside /edit/<id>, wait briefly for video player and download it
+            if "/edit/" in page.url:
+                # Give video player up to 4s to attach src
+                for _ in range(4):
+                    if await page.locator("video[src*='flow-content.google'], video:visible[src]").count() > 0:
+                        break
+                    await page.wait_for_timeout(1000)
+
+                for sel in GoogleFlowSelectors.VIDEO_ELEMENT:
+                    try:
                         for el in await page.locator(sel).all():
                             video_src = await el.get_attribute("src")
                             if not video_src or video_src in existing_video_srcs or "gstatic.com/aitestkitchen" in video_src:
                                 continue
                             if await _download_from_video_src(context, page, video_src, output_video_path, elapsed):
                                 return output_video_path
+                    except Exception:
+                        continue
 
-                    # If we opened an image instead of a video, mark its thumb checked and return to project grid
-                    if "/edit/" in page.url:
-                        dl_btn = await _quick_visible(page, GoogleFlowSelectors.DOWNLOAD_BUTTON)
-                        # Only click download button if a visible <video> player is present on this edit page
-                        if dl_btn is not None and await page.locator("video:visible").count() > 0:
-                            async with page.expect_download(timeout=15000) as dl_info:
-                                await dl_btn.click()
+                # Fallback: Download icon -> select '720p' quality menu item if shown
+                dl_btn = await _quick_visible(page, GoogleFlowSelectors.DOWNLOAD_BUTTON)
+                if dl_btn is not None and await page.locator("video:visible").count() > 0:
+                    try:
+                        await dl_btn.click(timeout=3000)
+                        await page.wait_for_timeout(1000)
+                        q_btn = await _quick_visible(page, GoogleFlowSelectors.DOWNLOAD_QUALITY_720P)
+                        if q_btn is not None:
+                            async with page.expect_download(timeout=30000) as dl_info:
+                                await q_btn.click()
                             download = await dl_info.value
                             await download.save_as(str(output_video_path))
                             if output_video_path.exists() and output_video_path.stat().st_size > 10_000:
-                                logger.info("Downloaded hero.mp4 via Flow download button (%ds)", elapsed)
+                                logger.info("Downloaded hero.mp4 via Flow 720p menu (%ds)", elapsed)
                                 return output_video_path
-                        existing_video_thumbs.add(t_src)
-                        await click_first(page, GoogleFlowSelectors.AGENT_BACK_BUTTON, timeout_ms=2000)
-                        await page.wait_for_timeout(800)
-                except Exception as exc:
-                    logger.debug("Checking candidate Flow thumbnail failed: %s", exc)
-                    continue
+                    except Exception as exc:
+                        logger.debug("Download menu click did not yield file download: %s", exc)
+
+                # If this /edit/ item had no downloadable video yet, go back to Video grid
+                if active_target_src:
+                    existing_video_thumbs.add(active_target_src)
+                    active_target_src = None
+                await click_first(page, GoogleFlowSelectors.AGENT_BACK_BUTTON, timeout_ms=2000)
+                await page.wait_for_timeout(800)
 
         shot = await capture_screenshot(page, work_dir / "flow_timeout.png")
         raise BrowserAutomationError(

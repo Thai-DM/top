@@ -142,6 +142,8 @@ class GoogleFlowSelectors:
     AGENT_BACK_BUTTON = [
         "button[aria-label='Quay lại']",
         "button[aria-label='Back']",
+        "button:has-text('arrow_back')",
+        "button:has-text('Xong')",
         "button[aria-label='Đóng']",
         "button[aria-label='Close']",
     ]
@@ -221,6 +223,12 @@ class GoogleFlowSelectors:
         "a[download]",
         "button:has-text('Download')",
         "button[title*='Download']",
+    ]
+    DOWNLOAD_QUALITY_720P = [
+        "button:has-text('720p')",
+        "[role='menuitem']:has-text('720p')",
+        "button:has-text('1080p')",
+        "[role='menuitem']:has-text('1080p')",
     ]
 
     # Auth / Error Guards
