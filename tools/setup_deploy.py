@@ -177,11 +177,14 @@ def deploy_cloudflare_worker(
             {"type": "plain_text", "name": "GITHUB_REPO", "text": repo},
             {"type": "plain_text", "name": "GITHUB_WORKFLOW_FILE", "text": "pipeline.yml"},
             {"type": "plain_text", "name": "GITHUB_REF", "text": "main"},
-            {"type": "plain_text", "name": "ALLOWED_USER_ID", "text": allowed_user_id},
-            {"type": "secret_text", "name": "TELEGRAM_BOT_TOKEN", "text": tg_token},
             {"type": "secret_text", "name": "TELEGRAM_WEBHOOK_SECRET", "text": webhook_secret},
-            {"type": "secret_text", "name": "GH_PAT", "text": gh_pat},
         ]
+        if allowed_user_id:
+            bindings.append({"type": "plain_text", "name": "ALLOWED_USER_ID", "text": allowed_user_id})
+        if tg_token:
+            bindings.append({"type": "secret_text", "name": "TELEGRAM_BOT_TOKEN", "text": tg_token})
+        if gh_pat:
+            bindings.append({"type": "secret_text", "name": "GH_PAT", "text": gh_pat})
 
         kv_id = _ensure_kv_namespace(client, account_id)
         if kv_id:
@@ -230,19 +233,22 @@ def deploy_cloudflare_worker(
         worker_url = f"https://{worker_name}.{subdomain}.workers.dev"
         print(f"  ✅ Worker URL: {worker_url}")
 
-    tg_resp = httpx.post(
-        f"https://api.telegram.org/bot{tg_token}/setWebhook",
-        json={
-            "url": f"{worker_url}/webhook",
-            "secret_token": webhook_secret,
-        },
-        timeout=20.0,
-    )
-    tg_resp.raise_for_status()
-    tg_data = tg_resp.json()
-    if not tg_data.get("ok"):
-        raise RuntimeError(f"Telegram setWebhook lỗi: {tg_data}")
-    print("  ✅ Đã gắn Telegram Webhook thành công!")
+    if tg_token:
+        tg_resp = httpx.post(
+            f"https://api.telegram.org/bot{tg_token}/setWebhook",
+            json={
+                "url": f"{worker_url}/webhook",
+                "secret_token": webhook_secret,
+            },
+            timeout=20.0,
+        )
+        tg_resp.raise_for_status()
+        tg_data = tg_resp.json()
+        if not tg_data.get("ok"):
+            raise RuntimeError(f"Telegram setWebhook lỗi: {tg_data}")
+        print("  ✅ Đã gắn Telegram Webhook thành công!")
+    else:
+        print("  ℹ️ Chưa có TELEGRAM_BOT_TOKEN trong .env nên bỏ qua bước setWebhook tự động.")
     return worker_url
 
 
@@ -251,28 +257,28 @@ def main() -> None:
     parser.add_argument(
         "--cf-only",
         action="store_true",
-        help="Bỏ qua bước đẩy GitHub Secrets/Variables, chỉ deploy Cloudflare Worker.",
+        help="Chỉ nhập Cloudflare Token + Account ID để deploy Worker.",
     )
     args = parser.parse_args()
 
     print("=== CÀI ĐẶT TỰ ĐỘNG GITHUB ACTIONS + CLOUDFLARE WORKER ===\n")
     saved = _load_local_env()
 
-    repo = _prompt("GitHub Repo", "GITHUB_REPO", saved, default="Thai-DM/top")
-    gh_pat = _prompt("GitHub Fine-grained PAT (GH_PAT)", "GH_PAT", saved, secret=True)
-    tg_token = _prompt("TELEGRAM_BOT_TOKEN", "TELEGRAM_BOT_TOKEN", saved, secret=True)
-    allowed_user_id = _prompt("ALLOWED_USER_ID", "ALLOWED_USER_ID", saved)
-
-    _save_local_env(
-        {
-            "GITHUB_REPO": repo,
-            "GH_PAT": gh_pat,
-            "TELEGRAM_BOT_TOKEN": tg_token,
-            "ALLOWED_USER_ID": allowed_user_id,
-        }
-    )
-
     if not args.cf_only:
+        repo = _prompt("GitHub Repo", "GITHUB_REPO", saved, default="Thai-DM/top")
+        gh_pat = _prompt("GitHub Fine-grained PAT (GH_PAT)", "GH_PAT", saved, secret=True)
+        tg_token = _prompt("TELEGRAM_BOT_TOKEN", "TELEGRAM_BOT_TOKEN", saved, secret=True)
+        allowed_user_id = _prompt("ALLOWED_USER_ID", "ALLOWED_USER_ID", saved)
+
+        _save_local_env(
+            {
+                "GITHUB_REPO": repo,
+                "GH_PAT": gh_pat,
+                "TELEGRAM_BOT_TOKEN": tg_token,
+                "ALLOWED_USER_ID": allowed_user_id,
+            }
+        )
+
         if not FLOW_B64_PATH.exists() or not TIKTOK_B64_PATH.exists():
             raise FileNotFoundError(
                 "Không tìm thấy sessions_export/google_flow_b64.txt hoặc tiktok_b64.txt."
@@ -326,11 +332,15 @@ def main() -> None:
             },
         )
     else:
-        print("⏭ Đã chọn --cf-only: bỏ qua bước đẩy lại lên GitHub.")
+        repo = saved.get("GITHUB_REPO") or "Thai-DM/top"
+        gh_pat = saved.get("GH_PAT", "")
+        tg_token = saved.get("TELEGRAM_BOT_TOKEN", "")
+        allowed_user_id = saved.get("ALLOWED_USER_ID", "")
+        print(f"⏭ Chế độ --cf-only (Repo: {repo}) — chỉ nhập thông tin Cloudflare.")
 
     print("\n--- Cấu hình Cloudflare Worker ---")
     cf_token = _prompt(
-        "Cloudflare API Token", "CF_API_TOKEN", saved, required=False, secret=True
+        "Cloudflare API Token", "CF_API_TOKEN", saved, required=args.cf_only, secret=True
     )
     webhook_secret = saved.get("TELEGRAM_WEBHOOK_SECRET") or secrets.token_urlsafe(24)
 
@@ -361,8 +371,14 @@ def main() -> None:
             allowed_user_id=allowed_user_id,
             webhook_secret=webhook_secret,
         )
-        print("\n🎉 HOÀN TẤT 100%! Hãy mở Telegram và nhắn /status cho bot để kiểm tra.")
-        print(f"Worker URL: {worker_url}")
+        print(f"\n🎉 Đã deploy Cloudflare Worker tại: {worker_url}")
+        if not (tg_token and gh_pat and allowed_user_id):
+            print("\n⚠️ Lưu ý bước cuối trên trang Cloudflare Worker -> Settings -> Variables and Secrets:")
+            print("   Hãy thêm nốt 3 biến còn thiếu: TELEGRAM_BOT_TOKEN, ALLOWED_USER_ID, GH_PAT")
+            print("   Sau đó mở trình duyệt vào link sau 1 lần để nối Telegram:")
+            print(f"   {worker_url}/setup-webhook?secret={webhook_secret}")
+        else:
+            print("Hãy mở Telegram và nhắn /status cho bot để kiểm tra!")
     else:
         print("\n⚠️ Chưa nhập Cloudflare API Token nên chưa deploy Worker.")
         print("Khi nào lấy xong Cloudflare API Token, chạy lại nhanh bằng:")
