@@ -96,7 +96,8 @@ Nếu tài khoản Hugging Face của bạn chưa gắn thanh toán để mở D
 ### 3. Thêm Secrets & Variables trên GitHub Repo
 Vào repo -> **Settings -> Secrets and variables -> Actions**:
 - **Secrets**:
-  - `TELEGRAM_BOT_TOKEN`, `ALLOWED_USER_ID`, `GEMINI_API_KEY`, `FLOW_PROJECT_URL`
+  - `TELEGRAM_BOT_TOKEN`, `ALLOWED_USER_ID`, `FLOW_PROJECT_URL`
+  - `GEMINI_API_KEY` *(tùy chọn — bỏ trống sẽ tự dùng bộ sinh kịch bản tiếng Việt nội bộ không cần key)*
   - `GOOGLE_FLOW_SESSION_B64`, `TIKTOK_SESSION_B64`
   - `GH_PAT`: Token tạo ở bước 2 (giúp `/update_flow` & `/update_tiktok` ghi ngược session mới vào GitHub Secrets).
   - `PROXY_URL` *(tùy chọn)*

@@ -1,9 +1,12 @@
-"""AI planning service powered by google-genai (gemini-2.5-flash) with Structured Output."""
+"""AI planning service using Gemini 2.5 Flash (optional) with a zero-key template fallback."""
 
 from __future__ import annotations
 
 import asyncio
 import logging
+import random
+import re
+import unicodedata
 from pathlib import Path
 from typing import List
 
@@ -17,7 +20,7 @@ logger = logging.getLogger(__name__)
 
 
 class ProductPlan(BaseModel):
-    """Structured output schema returned by Gemini 2.5 Flash."""
+    """Structured output schema returned by Gemini 2.5 Flash or the offline planner."""
 
     product_name: str = Field(
         description="Tên sản phẩm chuẩn tiếng Việt, ngắn gọn và rõ ràng."
@@ -56,13 +59,105 @@ _SYSTEM_PROMPT = (
     "5. tiktok_caption: Dưới 150 ký tự (tính cả hashtag), có 4-5 hashtag SEO phù hợp."
 )
 
+_FLOW_PROMPTS = [
+    (
+        "Smooth slow cinematic orbit around the product on a minimalist studio table, "
+        "soft diffused lighting, shallow depth of field, keeping all product text and logos sharp."
+    ),
+    (
+        "Gentle cinematic push-in camera movement toward the product with subtle warm rim lighting, "
+        "clean modern background, preserving exact product shape, colors, and label details."
+    ),
+    (
+        "Slow horizontal dolly pan showcasing the product in soft natural studio light, "
+        "subtle shadow reflections, crisp focus, no distortion on branding or packaging text."
+    ),
+    (
+        "Elegant 45-degree smooth glide around the product on a bright neutral surface, "
+        "soft studio glow, photorealistic textures, keeping product details and text intact."
+    ),
+]
 
-def _generate_plan_sync(
+_HOOK_TEMPLATES = [
+    "Tìm mãi mới thấy mẫu {short_name} vừa gọn đẹp vừa tiện lợi như này.",
+    "Ai đang săn {short_name} chất lượng tốt giá hời thì xem hết clip nhé.",
+    "Đừng bỏ qua {short_name} này nếu bạn muốn cuộc sống tiện nghi hơn mỗi ngày.",
+]
+
+_BENEFIT_TEMPLATES = [
+    (
+        "Thiết kế hiện đại, hoàn thiện chắc chắn và rất dễ sử dụng ngay từ lần đầu. "
+        "Dùng thực tế cực kỳ bền bỉ, tiết kiệm thời gian mà giá đang ưu đãi rất tốt."
+    ),
+    (
+        "Chất liệu dày dặn, cầm nắm chắc tay và tối ưu công năng sử dụng hàng ngày. "
+        "Phù hợp cho mọi gia đình, độ bền cao và đang có mức giá cực kỳ dễ tiếp cận."
+    ),
+    (
+        "Kiểu dáng tinh tế, nhỏ gọn dễ mang theo và xử lý nhu cầu cực nhanh gọn. "
+        "Nhiều người mua đánh giá rất cao về độ tiện dụng và mức giá hợp lý."
+    ),
+]
+
+_CTA_TEMPLATES = [
+    "Bấm ngay vào giỏ hàng màu vàng góc trái màn hình để chốt đơn kẻo hết ưu đãi nha.",
+    "Nhấn liền giỏ hàng màu vàng ở góc trái để xem chi tiết và đặt hàng ngay hôm nay.",
+]
+
+
+def _clean_product_name(raw_name: str) -> str:
+    text = re.sub(r"[\[\(【][^\]\)】]{1,40}[\]\)】]", " ", raw_name or "")
+    text = re.sub(r"[|•★🔥✅⚡❤️✨]+", " ", text)
+    text = re.sub(r"\s+", " ", text).strip(" -_,.")
+    if not text or text.lower() in {"sản phẩm review", "sản phẩm từ liên kết", "sản phẩm từ ảnh telegram"}:
+        return "Sản phẩm tiện ích nổi bật"
+    return text[:90]
+
+
+def _to_hashtag(text: str) -> str:
+    nfkd = unicodedata.normalize("NFKD", text)
+    ascii_only = "".join(c for c in nfkd if not unicodedata.combining(c))
+    ascii_only = ascii_only.replace("đ", "d").replace("Đ", "D")
+    slug = re.sub(r"[^a-zA-Z0-9]+", "", ascii_only).lower()
+    return f"#{slug}" if slug else ""
+
+
+def _build_template_plan(raw_product_name: str) -> ProductPlan:
+    """Zero-API-key fallback planner generating structured output in Python."""
+    product_name = _clean_product_name(raw_product_name)
+    words = product_name.split()
+    tiktok_keyword = " ".join(words[:4]) if words else "san pham hot"
+    short_name = " ".join(words[:5]).lower() if words else "sản phẩm này"
+
+    hook = random.choice(_HOOK_TEMPLATES).format(short_name=short_name)
+    benefits = random.choice(_BENEFIT_TEMPLATES)
+    cta = random.choice(_CTA_TEMPLATES)
+    voice_script = f"{hook} {benefits} {cta}"
+
+    cat_tag = _to_hashtag(settings.target_category)
+    tags = [t for t in [cat_tag, "#tiktokshop", "#review", "#dealhot", "#xuhuong"] if t]
+    # Deduplicate preserving order and keep 4-5 hashtags
+    unique_tags = list(dict.fromkeys(tags))[:5]
+    tags_str = " ".join(unique_tags)
+
+    max_title_len = max(20, 145 - len(tags_str) - 3)
+    short_title = product_name[:max_title_len].rstrip()
+    tiktok_caption = f"{short_title} - {tags_str}".strip()
+    if len(tiktok_caption) >= 150:
+        tiktok_caption = tiktok_caption[:146].rstrip() + "..."
+
+    return ProductPlan(
+        product_name=product_name,
+        tiktok_keyword=tiktok_keyword,
+        flow_prompt=random.choice(_FLOW_PROMPTS),
+        voice_script=voice_script,
+        tiktok_caption=tiktok_caption,
+    )
+
+
+def _generate_gemini_plan_sync(
     image_paths: List[Path], raw_product_name: str
 ) -> ProductPlan:
-    if not settings.gemini_api_key:
-        raise RuntimeError("GEMINI_API_KEY chưa được cấu hình.")
-
     client = genai.Client(api_key=settings.gemini_api_key)
     contents: List[object] = [
         f"Tên sản phẩm gốc: {raw_product_name or 'Sản phẩm nổi bật'}\n"
@@ -94,7 +189,6 @@ def _generate_plan_sync(
     else:
         raise RuntimeError("Gemini trả về phản hồi rỗng.")
 
-    # Enforce caption hard limit (< 150 chars) as a defensive safeguard
     if len(plan.tiktok_caption) >= 150:
         plan.tiktok_caption = plan.tiktok_caption[:146].rstrip() + "..."
     return plan
@@ -103,14 +197,26 @@ def _generate_plan_sync(
 async def generate_product_plan(
     image_paths: List[Path], raw_product_name: str
 ) -> ProductPlan:
-    """Run Gemini 2.5 Flash multimodal Structured Output off the event loop."""
-    logger.info("Generating AI plan for '%s' (%d images)", raw_product_name, len(image_paths))
-    plan = await asyncio.to_thread(_generate_plan_sync, image_paths, raw_product_name)
+    """Use Gemini 2.5 Flash if GEMINI_API_KEY is configured; otherwise use offline template planner."""
+    if not settings.gemini_api_key:
+        logger.info("GEMINI_API_KEY not set; using zero-key template planner for '%s'.", raw_product_name)
+        plan = _build_template_plan(raw_product_name)
+    else:
+        logger.info("Generating Gemini AI plan for '%s' (%d images)", raw_product_name, len(image_paths))
+        try:
+            plan = await asyncio.to_thread(
+                _generate_gemini_plan_sync, image_paths, raw_product_name
+            )
+        except Exception as exc:
+            logger.warning(
+                "Gemini planner failed (%s); falling back to zero-key template planner.", exc
+            )
+            plan = _build_template_plan(raw_product_name)
+
     logger.info(
-        "AI plan ready: name='%s', keyword='%s', voice_words=%d",
+        "Plan ready: name='%s', keyword='%s', voice_words=%d",
         plan.product_name,
         plan.tiktok_keyword,
         len(plan.voice_script.split()),
     )
     return plan
-
