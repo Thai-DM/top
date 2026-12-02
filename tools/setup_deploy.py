@@ -2,18 +2,18 @@
 
 Run locally on Windows:
     python tools/setup_deploy.py
+    python tools/setup_deploy.py --cf-only   # Skip GitHub upload, deploy Cloudflare Worker only
 
-Automatically:
-1. Reads sessions_export/google_flow_b64.txt and sessions_export/tiktok_b64.txt.
-2. Encrypts and uploads all Secrets + Variables to your GitHub repository.
-3. Optionally deploys cloudflare/worker.js (with bindings & KV) to Cloudflare Workers
-   and registers your Telegram Bot Webhook automatically.
+Automatically caches entered values into local .env (git-ignored) so you never
+have to re-paste keys if you re-run the script.
 """
 
 from __future__ import annotations
 
+import argparse
 import base64
 import json
+import os
 import secrets
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -23,17 +23,58 @@ from nacl import encoding as nacl_encoding
 from nacl import public as nacl_public
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
+ENV_PATH = ROOT_DIR / ".env"
 FLOW_B64_PATH = ROOT_DIR / "sessions_export" / "google_flow_b64.txt"
 TIKTOK_B64_PATH = ROOT_DIR / "sessions_export" / "tiktok_b64.txt"
 WORKER_JS_PATH = ROOT_DIR / "cloudflare" / "worker.js"
 
 
-def _prompt(label: str, default: str = "", required: bool = True) -> str:
-    suffix = f" [mặc định: {default}]" if default else ""
+def _load_local_env() -> Dict[str, str]:
+    values: Dict[str, str] = {}
+    if not ENV_PATH.exists():
+        return values
+    for line in ENV_PATH.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        k, v = line.split("=", 1)
+        values[k.strip()] = v.strip()
+    return values
+
+
+def _save_local_env(values: Dict[str, str]) -> None:
+    existing = _load_local_env()
+    existing.update({k: v for k, v in values.items() if v})
+    lines = [f"{k}={v}" for k, v in existing.items()]
+    ENV_PATH.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def _mask(val: str) -> str:
+    if len(val) <= 10:
+        return val
+    return f"{val[:5]}...{val[-4:]}"
+
+
+def _prompt(
+    label: str,
+    env_key: str,
+    saved: Dict[str, str],
+    default: str = "",
+    required: bool = True,
+    secret: bool = False,
+) -> str:
+    cached = saved.get(env_key, "") or os.getenv(env_key, "").strip()
+    effective_default = cached or default
+    if effective_default:
+        shown = _mask(effective_default) if secret and cached else effective_default
+        suffix = f" [Enter để dùng: {shown}]"
+    else:
+        suffix = ""
+
     while True:
         val = input(f"• {label}{suffix}: ").strip()
-        if not val and default:
-            return default
+        if not val and effective_default:
+            return effective_default
         if val or not required:
             return val
         print("  ⚠️ Trường này không được để trống.")
@@ -174,7 +215,6 @@ def deploy_cloudflare_worker(
         upload_resp.raise_for_status()
         print(f"  ✅ Đã upload Worker '{worker_name}'")
 
-        # Enable workers.dev subdomain for this worker
         sub_enable = client.post(
             f"https://api.cloudflare.com/client/v4/accounts/{account_id}/workers/scripts/{worker_name}/subdomain",
             json={"enabled": True},
@@ -190,7 +230,6 @@ def deploy_cloudflare_worker(
         worker_url = f"https://{worker_name}.{subdomain}.workers.dev"
         print(f"  ✅ Worker URL: {worker_url}")
 
-    # Register Telegram Webhook automatically
     tg_resp = httpx.post(
         f"https://api.telegram.org/bot{tg_token}/setWebhook",
         json={
@@ -208,59 +247,109 @@ def deploy_cloudflare_worker(
 
 
 def main() -> None:
-    print("=== CÀI ĐẶT TỰ ĐỘNG GITHUB ACTIONS + CLOUDFLARE WORKER ===\n")
-
-    if not FLOW_B64_PATH.exists() or not TIKTOK_B64_PATH.exists():
-        raise FileNotFoundError(
-            "Không tìm thấy sessions_export/google_flow_b64.txt hoặc tiktok_b64.txt. "
-            "Hãy chạy tools/login_once.py trước."
-        )
-
-    flow_b64 = FLOW_B64_PATH.read_text(encoding="utf-8").strip()
-    tiktok_b64 = TIKTOK_B64_PATH.read_text(encoding="utf-8").strip()
-    print(f"📦 Đã tự động đọc Google Flow Base64 ({len(flow_b64)} ký tự) & TikTok Base64 ({len(tiktok_b64)} ký tự).\n")
-
-    repo = _prompt("GitHub Repo", default="Thai-DM/top")
-    gh_pat = _prompt("GitHub Fine-grained PAT (GH_PAT)")
-    tg_token = _prompt("TELEGRAM_BOT_TOKEN")
-    allowed_user_id = _prompt("ALLOWED_USER_ID")
-    flow_url = _prompt(
-        "FLOW_PROJECT_URL", default="https://labs.google/fx/tools/flow"
+    parser = argparse.ArgumentParser(description="Setup GitHub Actions + Cloudflare Worker")
+    parser.add_argument(
+        "--cf-only",
+        action="store_true",
+        help="Bỏ qua bước đẩy GitHub Secrets/Variables, chỉ deploy Cloudflare Worker.",
     )
-    target_category = _prompt("TARGET_CATEGORY (ngành hàng)", default="Gia dụng")
-    publish_mode = _prompt(
-        "PUBLISH_MODE (APPROVAL / AUTO_DRAFT / AUTO_POST)", default="APPROVAL"
-    ).upper()
-    max_posts = _prompt("MAX_POSTS_PER_DAY", default="2")
+    args = parser.parse_args()
 
-    print("\n--- Đang đẩy Secrets & Variables lên GitHub ---")
-    upload_github_config(
-        repo=repo,
-        gh_pat=gh_pat,
-        secrets_map={
+    print("=== CÀI ĐẶT TỰ ĐỘNG GITHUB ACTIONS + CLOUDFLARE WORKER ===\n")
+    saved = _load_local_env()
+
+    repo = _prompt("GitHub Repo", "GITHUB_REPO", saved, default="Thai-DM/top")
+    gh_pat = _prompt("GitHub Fine-grained PAT (GH_PAT)", "GH_PAT", saved, secret=True)
+    tg_token = _prompt("TELEGRAM_BOT_TOKEN", "TELEGRAM_BOT_TOKEN", saved, secret=True)
+    allowed_user_id = _prompt("ALLOWED_USER_ID", "ALLOWED_USER_ID", saved)
+
+    _save_local_env(
+        {
+            "GITHUB_REPO": repo,
+            "GH_PAT": gh_pat,
             "TELEGRAM_BOT_TOKEN": tg_token,
             "ALLOWED_USER_ID": allowed_user_id,
-            "FLOW_PROJECT_URL": flow_url,
-            "GOOGLE_FLOW_SESSION_B64": flow_b64,
-            "TIKTOK_SESSION_B64": tiktok_b64,
-            "GH_PAT": gh_pat,
-        },
-        vars_map={
-            "AUTO_SCAN_ENABLED": "true",
-            "TARGET_CATEGORY": target_category,
-            "MAX_POSTS_PER_DAY": max_posts,
-            "PUBLISH_MODE": publish_mode,
-        },
+        }
     )
 
+    if not args.cf_only:
+        if not FLOW_B64_PATH.exists() or not TIKTOK_B64_PATH.exists():
+            raise FileNotFoundError(
+                "Không tìm thấy sessions_export/google_flow_b64.txt hoặc tiktok_b64.txt."
+            )
+        flow_b64 = FLOW_B64_PATH.read_text(encoding="utf-8").strip()
+        tiktok_b64 = TIKTOK_B64_PATH.read_text(encoding="utf-8").strip()
+
+        flow_url = _prompt(
+            "FLOW_PROJECT_URL",
+            "FLOW_PROJECT_URL",
+            saved,
+            default="https://labs.google/fx/tools/flow",
+        )
+        target_category = _prompt(
+            "TARGET_CATEGORY (ngành hàng)", "TARGET_CATEGORY", saved, default="Gia dụng"
+        )
+        publish_mode = _prompt(
+            "PUBLISH_MODE (APPROVAL / AUTO_DRAFT / AUTO_POST)",
+            "PUBLISH_MODE",
+            saved,
+            default="APPROVAL",
+        ).upper()
+        max_posts = _prompt("MAX_POSTS_PER_DAY", "MAX_POSTS_PER_DAY", saved, default="2")
+
+        _save_local_env(
+            {
+                "FLOW_PROJECT_URL": flow_url,
+                "TARGET_CATEGORY": target_category,
+                "PUBLISH_MODE": publish_mode,
+                "MAX_POSTS_PER_DAY": max_posts,
+            }
+        )
+
+        print("\n--- Đang đẩy Secrets & Variables lên GitHub ---")
+        upload_github_config(
+            repo=repo,
+            gh_pat=gh_pat,
+            secrets_map={
+                "TELEGRAM_BOT_TOKEN": tg_token,
+                "ALLOWED_USER_ID": allowed_user_id,
+                "FLOW_PROJECT_URL": flow_url,
+                "GOOGLE_FLOW_SESSION_B64": flow_b64,
+                "TIKTOK_SESSION_B64": tiktok_b64,
+                "GH_PAT": gh_pat,
+            },
+            vars_map={
+                "AUTO_SCAN_ENABLED": "true",
+                "TARGET_CATEGORY": target_category,
+                "MAX_POSTS_PER_DAY": max_posts,
+                "PUBLISH_MODE": publish_mode,
+            },
+        )
+    else:
+        print("⏭ Đã chọn --cf-only: bỏ qua bước đẩy lại lên GitHub.")
+
     print("\n--- Cấu hình Cloudflare Worker ---")
-    print("(Bỏ trống Cloudflare API Token nếu bạn muốn tự dán worker.js lên web thủ công)")
-    cf_token = _prompt("Cloudflare API Token", required=False)
-    webhook_secret = secrets.token_urlsafe(24)
+    cf_token = _prompt(
+        "Cloudflare API Token", "CF_API_TOKEN", saved, required=False, secret=True
+    )
+    webhook_secret = saved.get("TELEGRAM_WEBHOOK_SECRET") or secrets.token_urlsafe(24)
 
     if cf_token:
-        cf_account_id = _prompt("Cloudflare Account ID")
-        worker_name = _prompt("Tên Cloudflare Worker", default="tiktok-affiliate-bot")
+        cf_account_id = _prompt("Cloudflare Account ID", "CF_ACCOUNT_ID", saved)
+        worker_name = _prompt(
+            "Tên Cloudflare Worker",
+            "CF_WORKER_NAME",
+            saved,
+            default="tiktok-affiliate-bot",
+        )
+        _save_local_env(
+            {
+                "CF_API_TOKEN": cf_token,
+                "CF_ACCOUNT_ID": cf_account_id,
+                "CF_WORKER_NAME": worker_name,
+                "TELEGRAM_WEBHOOK_SECRET": webhook_secret,
+            }
+        )
         print("\n--- Đang deploy Worker & gắn Telegram Webhook ---")
         worker_url = deploy_cloudflare_worker(
             account_id=cf_account_id,
@@ -272,20 +361,12 @@ def main() -> None:
             allowed_user_id=allowed_user_id,
             webhook_secret=webhook_secret,
         )
-        print(f"\n🎉 HOÀN TẤT 100%! Hãy mở Telegram và nhắn /status cho bot để kiểm tra.")
+        print("\n🎉 HOÀN TẤT 100%! Hãy mở Telegram và nhắn /status cho bot để kiểm tra.")
         print(f"Worker URL: {worker_url}")
     else:
-        print("\n✅ Đã cài xong toàn bộ trên GitHub!")
-        print("Còn bước Cloudflare Worker thủ công, bạn dán các biến sau vào Worker Settings:")
-        print(f"  GITHUB_REPO             = {repo}")
-        print(f"  GITHUB_WORKFLOW_FILE    = pipeline.yml")
-        print(f"  GITHUB_REF              = main")
-        print(f"  ALLOWED_USER_ID         = {allowed_user_id}")
-        print(f"  TELEGRAM_BOT_TOKEN      = (token bot của bạn)")
-        print(f"  GH_PAT                  = (PAT GitHub của bạn)")
-        print(f"  TELEGRAM_WEBHOOK_SECRET = {webhook_secret}")
-        print("\nSau khi Deploy worker.js, mở link trên trình duyệt để kích hoạt Webhook:")
-        print(f"  https://<ten-worker>.workers.dev/setup-webhook?secret={webhook_secret}")
+        print("\n⚠️ Chưa nhập Cloudflare API Token nên chưa deploy Worker.")
+        print("Khi nào lấy xong Cloudflare API Token, chạy lại nhanh bằng:")
+        print("  python tools/setup_deploy.py --cf-only")
 
 
 if __name__ == "__main__":
