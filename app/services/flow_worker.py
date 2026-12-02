@@ -30,6 +30,19 @@ RENDER_TIMEOUT_SECONDS = 240
 MAX_RETRIES = 2  # Total up to 3 attempts (initial + 2 retries)
 
 
+async def _collect_existing_video_srcs(page: Page) -> Set[str]:
+    srcs: Set[str] = set()
+    for sel in GoogleFlowSelectors.VIDEO_ELEMENT:
+        try:
+            for el in await page.locator(sel).all():
+                src = await el.get_attribute("src")
+                if src:
+                    srcs.add(src)
+        except Exception:
+            continue
+    return srcs
+
+
 async def _collect_existing_video_thumbs(page: Page) -> Set[str]:
     thumbs: Set[str] = set()
     for sel in GoogleFlowSelectors.VIDEO_THUMBNAIL_IMG:
