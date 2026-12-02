@@ -19,7 +19,7 @@ TTS_RATE = "+10%"
 TARGET_WIDTH = 1080
 TARGET_HEIGHT = 1920
 TARGET_FPS = 30
-HERO_CLIP_MAX_SEC = 5.5
+HERO_CLIP_MAX_SEC = 8.0
 
 
 def _format_srt_time(seconds: float) -> str:

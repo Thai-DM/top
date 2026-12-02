@@ -51,57 +51,67 @@ _SYSTEM_PROMPT = (
     "Yêu cầu bắt buộc:\n"
     "1. product_name: Tên sản phẩm chuẩn, dễ hiểu.\n"
     "2. tiktok_keyword: 3-5 từ tiếng Việt chính xác để tìm lại sản phẩm trong giỏ hàng TikTok Shop.\n"
-    "3. flow_prompt: Tiếng Anh dưới 40 từ, mô tả chuyển động camera mượt mà (smooth cinematic pan/orbit, "
-    "soft studio lighting), giữ nguyên chi tiết sản phẩm, không làm méo chữ hay logo.\n"
+    "3. flow_prompt: Tiếng Anh dưới 40 từ, mô tả một cô gái trẻ người Việt dễ thương mặc/cầm đúng sản phẩm "
+    "trong ảnh tại phòng ngủ decor xinh xắn, cười tươi và nhún nhảy nhẹ nhàng tạo dáng khoe sản phẩm (không nói chuyện), "
+    "ánh sáng ấm tự nhiên, giữ nguyên màu sắc và chữ/logo sản phẩm.\n"
     "4. voice_script: Tiếng Việt tự nhiên, gần gũi, đúng 45-60 chữ (~15-18s đọc), cấu trúc: "
     "Hook thu hút -> 2 ưu điểm thực tế -> CTA kêu gọi bấm vào giỏ hàng màu vàng góc trái màn hình. "
     "Không dùng emoji hay markdown trong voice_script.\n"
     "5. tiktok_caption: Dưới 150 ký tự (tính cả hashtag), có 4-5 hashtag SEO phù hợp."
 )
 
-_FLOW_PROMPTS = [
+_FASHION_KEYWORDS = (
+    "váy", "đầm", "quần", "áo", "jean", "jeans", "hoodie", "khoác",
+    "giày", "dép", "túi", "mũ", "nón", "kính", "set", "chân váy",
+)
+
+_FASHION_FLOW_PROMPTS = [
     (
-        "Smooth slow cinematic orbit around the product on a minimalist studio table, "
-        "soft diffused lighting, shallow depth of field, keeping all product text and logos sharp."
+        "A cute young Vietnamese female KOL wearing the exact outfit from the image in a cozy pastel bedroom, "
+        "smiling brightly, playfully swaying and dancing lightly, no talking, warm soft lighting, crisp outfit details."
     ),
     (
-        "Gentle cinematic push-in camera movement toward the product with subtle warm rim lighting, "
-        "clean modern background, preserving exact product shape, colors, and label details."
+        "A stylish young Vietnamese woman wearing the exact outfit from the image in a bright aesthetic bedroom, "
+        "cheerfully dancing and doing a cute gentle sway to show the fit, no speech, natural warm light."
     ),
     (
-        "Slow horizontal dolly pan showcasing the product in soft natural studio light, "
-        "subtle shadow reflections, crisp focus, no distortion on branding or packaging text."
+        "A cheerful young Vietnamese girl wearing the exact outfit from the image, bobbing and swaying playfully "
+        "in a neat cozy bedroom, smiling at camera, no talking, preserving exact outfit colors and design."
+    ),
+]
+
+_PRODUCT_FLOW_PROMPTS = [
+    (
+        "A cute young Vietnamese female KOL holding the exact product from the image in a cozy pastel bedroom, "
+        "smiling warmly, playfully swaying and dancing lightly while showing the item, no talking, crisp labels."
     ),
     (
-        "Elegant 45-degree smooth glide around the product on a bright neutral surface, "
-        "soft studio glow, photorealistic textures, keeping product details and text intact."
+        "A cheerful young Vietnamese girl holding and showcasing the exact product from the image, doing a cute "
+        "light TikTok dance sway in a bright aesthetic room, no speech, keeping branding intact."
     ),
+]
+
+_FASHION_HOOKS = [
+    "Mọi người ơi, mẫu {short_name} này mặc lên xinh xỉu luôn ấy.",
+    "Ai đang tìm {short_name} tôn dáng mà dễ phối đồ thì xem hết clip nha.",
+]
+_FASHION_BENEFITS = [
+    "Form dáng cực kỳ chuẩn, chất vải mềm mịn thoáng mát và mặc đi học đi chơi đều sang.",
+    "Đường may tỉ mỉ, lên dáng gọn gàng che khuyết điểm tốt mà giá đang ưu đãi rất hời.",
 ]
 
 _HOOK_TEMPLATES = [
-    "Tìm mãi mới thấy mẫu {short_name} vừa gọn đẹp vừa tiện lợi như này.",
+    "Mọi người ơi, em {short_name} này dùng siêu ưng luôn ấy.",
     "Ai đang săn {short_name} chất lượng tốt giá hời thì xem hết clip nhé.",
-    "Đừng bỏ qua {short_name} này nếu bạn muốn cuộc sống tiện nghi hơn mỗi ngày.",
 ]
-
 _BENEFIT_TEMPLATES = [
-    (
-        "Thiết kế hiện đại, hoàn thiện chắc chắn và rất dễ sử dụng ngay từ lần đầu. "
-        "Dùng thực tế cực kỳ bền bỉ, tiết kiệm thời gian mà giá đang ưu đãi rất tốt."
-    ),
-    (
-        "Chất liệu dày dặn, cầm nắm chắc tay và tối ưu công năng sử dụng hàng ngày. "
-        "Phù hợp cho mọi gia đình, độ bền cao và đang có mức giá cực kỳ dễ tiếp cận."
-    ),
-    (
-        "Kiểu dáng tinh tế, nhỏ gọn dễ mang theo và xử lý nhu cầu cực nhanh gọn. "
-        "Nhiều người mua đánh giá rất cao về độ tiện dụng và mức giá hợp lý."
-    ),
+    "Thiết kế gọn đẹp, hoàn thiện chắc chắn và dùng cực kỳ bền bỉ tiết kiệm thời gian mỗi ngày.",
+    "Chất liệu dày dặn, dùng tiện lợi hàng ngày mà mức giá hiện tại đang ưu đãi cực kỳ hời.",
 ]
 
 _CTA_TEMPLATES = [
-    "Bấm ngay vào giỏ hàng màu vàng góc trái màn hình để chốt đơn kẻo hết ưu đãi nha.",
-    "Nhấn liền giỏ hàng màu vàng ở góc trái để xem chi tiết và đặt hàng ngay hôm nay.",
+    "Bấm ngay giỏ hàng màu vàng góc trái màn hình để chốt đơn kẻo hết nha.",
+    "Nhấn liền giỏ hàng màu vàng góc trái để xem chi tiết và đặt ngay hôm nay.",
 ]
 
 
@@ -123,20 +133,29 @@ def _to_hashtag(text: str) -> str:
 
 
 def _build_template_plan(raw_product_name: str) -> ProductPlan:
-    """Zero-API-key fallback planner generating structured output in Python."""
+    """Zero-API-key fallback planner generating UGC dance prompt + Vietnamese voiceover."""
     product_name = _clean_product_name(raw_product_name)
     words = product_name.split()
     tiktok_keyword = " ".join(words[:4]) if words else "san pham hot"
     short_name = " ".join(words[:5]).lower() if words else "sản phẩm này"
 
-    hook = random.choice(_HOOK_TEMPLATES).format(short_name=short_name)
-    benefits = random.choice(_BENEFIT_TEMPLATES)
+    lower_name = product_name.lower()
+    is_fashion = any(kw in lower_name for kw in _FASHION_KEYWORDS)
+
+    if is_fashion:
+        hook = random.choice(_FASHION_HOOKS).format(short_name=short_name)
+        benefits = random.choice(_FASHION_BENEFITS)
+        flow_prompt = random.choice(_FASHION_FLOW_PROMPTS)
+    else:
+        hook = random.choice(_HOOK_TEMPLATES).format(short_name=short_name)
+        benefits = random.choice(_BENEFIT_TEMPLATES)
+        flow_prompt = random.choice(_PRODUCT_FLOW_PROMPTS)
+
     cta = random.choice(_CTA_TEMPLATES)
     voice_script = f"{hook} {benefits} {cta}"
 
     cat_tag = _to_hashtag(settings.target_category)
     tags = [t for t in [cat_tag, "#tiktokshop", "#review", "#dealhot", "#xuhuong"] if t]
-    # Deduplicate preserving order and keep 4-5 hashtags
     unique_tags = list(dict.fromkeys(tags))[:5]
     tags_str = " ".join(unique_tags)
 
@@ -149,7 +168,7 @@ def _build_template_plan(raw_product_name: str) -> ProductPlan:
     return ProductPlan(
         product_name=product_name,
         tiktok_keyword=tiktok_keyword,
-        flow_prompt=random.choice(_FLOW_PROMPTS),
+        flow_prompt=flow_prompt,
         voice_script=voice_script,
         tiktok_caption=tiktok_caption,
     )
