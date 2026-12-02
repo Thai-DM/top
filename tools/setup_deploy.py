@@ -218,6 +218,27 @@ def deploy_cloudflare_worker(
         upload_resp.raise_for_status()
         print(f"  ✅ Đã upload Worker '{worker_name}'")
 
+        sub_resp = client.get(
+            f"https://api.cloudflare.com/client/v4/accounts/{account_id}/workers/subdomain"
+        )
+        if sub_resp.status_code == 404:
+            auto_sub = f"tt-{account_id[:10].lower()}"
+            print(f"  ℹ️ Tài khoản Cloudflare chưa có subdomain workers.dev -> đang tạo '{auto_sub}.workers.dev'...")
+            create_sub = client.put(
+                f"https://api.cloudflare.com/client/v4/accounts/{account_id}/workers/subdomain",
+                json={"subdomain": auto_sub},
+            )
+            if create_sub.status_code in (200, 201):
+                subdomain = create_sub.json()["result"]["subdomain"]
+            else:
+                raise RuntimeError(
+                    "Tài khoản Cloudflare chưa kích hoạt workers.dev subdomain. "
+                    "Hãy vào dash.cloudflare.com -> Workers & Pages -> bấm tạo subdomain miễn phí 1 lần rồi chạy lại."
+                )
+        else:
+            sub_resp.raise_for_status()
+            subdomain = sub_resp.json()["result"]["subdomain"]
+
         sub_enable = client.post(
             f"https://api.cloudflare.com/client/v4/accounts/{account_id}/workers/scripts/{worker_name}/subdomain",
             json={"enabled": True},
@@ -225,11 +246,6 @@ def deploy_cloudflare_worker(
         if sub_enable.status_code not in (200, 201):
             print(f"  ⚠️ Lưu ý bật workers.dev subdomain: {sub_enable.text}")
 
-        sub_resp = client.get(
-            f"https://api.cloudflare.com/client/v4/accounts/{account_id}/workers/subdomain"
-        )
-        sub_resp.raise_for_status()
-        subdomain = sub_resp.json()["result"]["subdomain"]
         worker_url = f"https://{worker_name}.{subdomain}.workers.dev"
         print(f"  ✅ Worker URL: {worker_url}")
 
