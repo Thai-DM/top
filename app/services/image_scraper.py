@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import re
 from dataclasses import dataclass, field
 from io import BytesIO
 from pathlib import Path
-from typing import List, Optional, Tuple
-from urllib.parse import urljoin
+from typing import Dict, List, Optional, Tuple
+from urllib.parse import parse_qs, urljoin, urlparse
 
 import httpx
 from PIL import Image
@@ -121,8 +122,25 @@ async def _download_valid_images(
     return saved
 
 
+def _extract_og_info_from_url(url: str) -> Dict[str, str]:
+    """Parse TikTok share URL's embedded og_info JSON query param if present."""
+    try:
+        qs = parse_qs(urlparse(url).query)
+        raw = qs.get("og_info", [""])[0]
+        if raw:
+            data = json.loads(raw)
+            if isinstance(data, dict):
+                return {
+                    "title": str(data.get("title", "")).strip(),
+                    "image": str(data.get("image", "")).strip(),
+                }
+    except Exception:
+        pass
+    return {"title": "", "image": ""}
+
+
 async def _collect_page_image_urls(page: Page, base_url: str) -> List[str]:
-    """Collect candidate high-res image URLs from product gallery or page DOM."""
+    """Collect candidate high-res image URLs from product gallery, DOM, and SSR JSON."""
     urls: List[str] = []
     for selector in TikTokShopSelectors.DETAIL_IMAGE + ["meta[property='og:image']", "img"]:
         try:
@@ -142,6 +160,24 @@ async def _collect_page_image_urls(page: Page, base_url: str) -> List[str]:
                         urls.append(full_url)
         except Exception:
             continue
+
+    # Also scan SSR HTML/JSON for high-res TikTok Shop / Shopee CDN image URLs
+    try:
+        html = await page.content()
+        unescaped = html.replace("\\u002F", "/").replace("\\/", "/").replace("&amp;", "&")
+        cdn_matches = re.findall(
+            r"https://[a-zA-Z0-9._-]+(?:ibyteimg\.com|tiktokcdn[^/]*\.com|susercontent\.com)/[^\"'\s<>\\]+",
+            unescaped,
+        )
+        for u in cdn_matches:
+            lower = u.lower()
+            if any(ext in lower for ext in (".js", ".css", ".mp4", ".woff", "avatar", "favicon")):
+                continue
+            if u not in urls:
+                urls.append(u)
+    except Exception:
+        pass
+
     return urls
 
 
@@ -361,6 +397,7 @@ async def auto_discover_tiktok_products(
 async def scrape_from_url(url: str, work_dir: Path) -> ScrapedProduct:
     """Scrape product name, product_id (if present), and 3-5 images from a product URL."""
     work_dir.mkdir(parents=True, exist_ok=True)
+    og_info = _extract_og_info_from_url(url)
     storage_state = (
         settings.tiktok_session_path
         if ("tiktok" in url.lower() and settings.tiktok_session_path.exists())
@@ -372,9 +409,10 @@ async def scrape_from_url(url: str, work_dir: Path) -> ScrapedProduct:
         await page.wait_for_timeout(3000)
 
         if "tiktok" in url.lower():
+            # Public product URLs show a header 'Log in' button; only abort on CAPTCHA here.
             await check_auth_or_captcha(
                 page,
-                TikTokShopSelectors.LOGIN_INDICATOR,
+                [],
                 TikTokShopSelectors.CAPTCHA_INDICATOR,
                 work_dir,
                 tag="scrape_url",
@@ -386,17 +424,20 @@ async def scrape_from_url(url: str, work_dir: Path) -> ScrapedProduct:
 
         title = ""
         title_el = await find_first(
-            page, TikTokShopSelectors.DETAIL_TITLE + ["title"], timeout_ms=2500, visible=False
+            page, TikTokShopSelectors.DETAIL_TITLE, timeout_ms=2500, visible=True
         )
         if title_el:
             try:
                 title = (await title_el.inner_text()).strip()
             except Exception:
                 pass
-        if not title:
-            title = (await page.title()) or "Sản phẩm từ liên kết"
+        if not title or title.lower() in {"tiktok", "tiktok shop", "tiktok - make your day"}:
+            title = og_info.get("title") or (await page.title()) or "Sản phẩm từ liên kết"
 
         img_urls = await _collect_page_image_urls(page, page.url)
+        if og_info.get("image") and og_info["image"] not in img_urls:
+            img_urls.append(og_info["image"])
+
         saved_images = await _download_valid_images(img_urls, work_dir, referer=page.url)
 
         if not saved_images:
