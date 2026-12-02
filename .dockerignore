@@ -1,0 +1,9 @@
+__pycache__/
+*.py[cod]
+.env
+sessions_export/
+data/
+.git/
+.venv/
+venv/
+

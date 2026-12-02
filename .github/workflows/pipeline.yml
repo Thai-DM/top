@@ -1,0 +1,135 @@
+name: TikTok Affiliate Zero-Touch Pipeline
+
+on:
+  schedule:
+    # 02:00 UTC = 09:00 Asia/Ho_Chi_Minh | 12:00 UTC = 19:00 Asia/Ho_Chi_Minh
+    - cron: "0 2 * * *"
+    - cron: "0 12 * * *"
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "Pipeline action (scan, url, photos, approve_post, approve_draft, reject_job, update_session, status)"
+        required: false
+        default: "scan"
+        type: string
+      payload:
+        description: "Action payload (URL, comma-separated file_ids, job_id, or flow:<file_id>)"
+        required: false
+        default: ""
+        type: string
+      caption:
+        description: "Optional product name/caption hint"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tiktok-affiliate-pipeline
+  cancel-in-progress: false
+
+jobs:
+  run-pipeline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    env:
+      TZ: Asia/Ho_Chi_Minh
+      DATA_DIR: ${{ github.workspace }}/data
+      SESSIONS_DIR: ${{ github.workspace }}/sessions
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      ALLOWED_USER_ID: ${{ secrets.ALLOWED_USER_ID }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      FLOW_PROJECT_URL: ${{ secrets.FLOW_PROJECT_URL }}
+      GOOGLE_FLOW_SESSION_B64: ${{ secrets.GOOGLE_FLOW_SESSION_B64 }}
+      TIKTOK_SESSION_B64: ${{ secrets.TIKTOK_SESSION_B64 }}
+      PROXY_URL: ${{ secrets.PROXY_URL }}
+      GH_PAT: ${{ secrets.GH_PAT }}
+      AUTO_SCAN_ENABLED: ${{ vars.AUTO_SCAN_ENABLED || 'true' }}
+      TARGET_CATEGORY: ${{ vars.TARGET_CATEGORY || 'Gia dụng' }}
+      MAX_POSTS_PER_DAY: ${{ vars.MAX_POSTS_PER_DAY || '2' }}
+      PUBLISH_MODE: ${{ vars.PUBLISH_MODE || 'APPROVAL' }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Restore SQLite state from bot-state branch
+        run: |
+          mkdir -p "$DATA_DIR" "$SESSIONS_DIR"
+          if git ls-remote --exit-code --heads origin bot-state >/dev/null 2>&1; then
+            git fetch origin bot-state --depth=1
+            git show origin/bot-state:jobs.db > "$DATA_DIR/jobs.db" 2>/dev/null || true
+          fi
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install FFmpeg and Vietnamese fonts
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg fontconfig fonts-noto-core fonts-dejavu-core
+          sudo fc-cache -fv
+
+      - name: Install Python dependencies
+        run: |
+          pip install --no-cache-dir -r requirements.txt
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        id: playwright-cache
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('requirements.txt') }}
+
+      - name: Install Playwright Chromium and OS deps
+        run: |
+          playwright install chromium
+          sudo "$(which playwright)" install-deps chromium
+
+      - name: Execute pipeline runner
+        env:
+          INPUT_ACTION: ${{ github.event_name == 'schedule' && 'cron_scan' || inputs.action }}
+          INPUT_PAYLOAD: ${{ inputs.payload }}
+          INPUT_CAPTION: ${{ inputs.caption }}
+        run: |
+          python -m app.cli_runner \
+            --action "$INPUT_ACTION" \
+            --payload "$INPUT_PAYLOAD" \
+            --caption "$INPUT_CAPTION"
+
+      - name: Save SQLite state to bot-state branch
+        if: always()
+        run: |
+          if [ ! -f "$DATA_DIR/jobs.db" ]; then
+            echo "No jobs.db to persist."
+            exit 0
+          fi
+          STATE_DIR="/tmp/bot-state-repo"
+          rm -rf "$STATE_DIR"
+          mkdir -p "$STATE_DIR"
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          if git ls-remote --exit-code --heads origin bot-state >/dev/null 2>&1; then
+            git clone --branch bot-state --depth=1 "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" "$STATE_DIR"
+          else
+            git clone --depth=1 "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" "$STATE_DIR"
+            cd "$STATE_DIR"
+            git checkout --orphan bot-state
+            git rm -rf . >/dev/null 2>&1 || true
+          fi
+
+          cp "$DATA_DIR/jobs.db" "$STATE_DIR/jobs.db"
+          cd "$STATE_DIR"
+          git add jobs.db
+          if ! git diff --cached --quiet; then
+            git commit -m "Update bot SQLite state ($(date -u +%Y-%m-%dT%H:%M:%SZ))"
+            git push origin bot-state
+          fi
+

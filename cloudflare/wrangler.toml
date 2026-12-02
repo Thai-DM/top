@@ -1,0 +1,13 @@
+name = "tiktok-affiliate-telegram-webhook"
+main = "worker.js"
+compatibility_date = "2024-11-01"
+
+[vars]
+GITHUB_WORKFLOW_FILE = "pipeline.yml"
+GITHUB_REF = "main"
+
+# Optional KV namespace for buffering 2-5 photo albums & 2-step session upload:
+# [[kv_namespaces]]
+# binding = "BOT_KV"
+# id = "YOUR_KV_NAMESPACE_ID"
+
