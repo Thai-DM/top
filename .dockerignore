@@ -6,4 +6,5 @@ data/
 .git/
 .venv/
 venv/
+bin/
 

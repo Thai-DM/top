@@ -90,9 +90,22 @@ class Settings:
         default_factory=lambda: os.getenv("TIKTOK_SESSION_B64", "").strip()
     )
 
-    # Optional proxy (e.g., http://user:pass@host:port)
+    # Optional proxy (e.g., http://user:pass@host:port) and browser overrides
     proxy_url: Optional[str] = field(
         default_factory=lambda: os.getenv("PROXY_URL", "").strip() or None
+    )
+    browser_headless: bool = field(
+        default_factory=lambda: _parse_bool(os.getenv("BROWSER_HEADLESS"), True)
+    )
+    browser_channel: Optional[str] = field(
+        default_factory=lambda: os.getenv("BROWSER_CHANNEL", "").strip() or None
+    )
+    browser_user_data_dir: Optional[Path] = field(
+        default_factory=lambda: (
+            Path(os.getenv("BROWSER_USER_DATA_DIR", "").strip())
+            if os.getenv("BROWSER_USER_DATA_DIR", "").strip()
+            else None
+        )
     )
 
     # Automation & Scheduling

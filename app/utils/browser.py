@@ -65,7 +65,7 @@ async def apply_stealth(page: Page) -> None:
 async def open_stealth_context(
     storage_state_path: Optional[Path] = None,
     accept_downloads: bool = True,
-) -> AsyncIterator[Tuple[Playwright, Browser, BrowserContext, Page]]:
+) -> AsyncIterator[Tuple[Playwright, Optional[Browser], BrowserContext, Page]]:
     """Launch headless Chromium with stealth, optional proxy, and storage_state."""
     proxy_cfg = _parse_proxy(settings.proxy_url)
     launch_args = [
@@ -77,22 +77,61 @@ async def open_stealth_context(
     ]
 
     async with async_playwright() as p:
-        browser = await p.chromium.launch(
-            headless=True,
-            args=launch_args,
-            proxy=proxy_cfg,
-        )
+        if settings.browser_user_data_dir:
+            settings.browser_user_data_dir.mkdir(parents=True, exist_ok=True)
+            persistent_kwargs: Dict[str, object] = {
+                "user_data_dir": str(settings.browser_user_data_dir),
+                "headless": settings.browser_headless,
+                "args": launch_args,
+                "proxy": proxy_cfg,
+                "viewport": {"width": 1440, "height": 900},
+                "locale": "vi-VN",
+                "timezone_id": settings.timezone,
+                "accept_downloads": accept_downloads,
+                "ignore_default_args": ["--enable-automation"],
+            }
+            if settings.browser_channel:
+                persistent_kwargs["channel"] = settings.browser_channel
+            else:
+                persistent_kwargs["user_agent"] = (
+                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                    "AppleWebKit/537.36 (KHTML, like Gecko) "
+                    "Chrome/131.0.0.0 Safari/537.36"
+                )
+            context = await p.chromium.launch_persistent_context(**persistent_kwargs)
+            page = context.pages[0] if context.pages else await context.new_page()
+            await apply_stealth(page)
+            try:
+                yield p, None, context, page
+            finally:
+                await context.close()
+            return
+
+        launch_kwargs: Dict[str, object] = {
+            "headless": settings.browser_headless,
+            "args": launch_args,
+            "proxy": proxy_cfg,
+        }
+        if settings.browser_channel:
+            launch_kwargs["channel"] = settings.browser_channel
+        try:
+            browser = await p.chromium.launch(**launch_kwargs)
+        except Exception:
+            launch_kwargs.pop("channel", None)
+            browser = await p.chromium.launch(**launch_kwargs)
+
         context_kwargs: Dict[str, object] = {
             "viewport": {"width": 1440, "height": 900},
             "locale": "vi-VN",
             "timezone_id": settings.timezone,
             "accept_downloads": accept_downloads,
-            "user_agent": (
+        }
+        if not settings.browser_channel:
+            context_kwargs["user_agent"] = (
                 "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
                 "AppleWebKit/537.36 (KHTML, like Gecko) "
                 "Chrome/131.0.0.0 Safari/537.36"
-            ),
-        }
+            )
         if storage_state_path and storage_state_path.exists():
             context_kwargs["storage_state"] = str(storage_state_path)
 
@@ -102,6 +141,14 @@ async def open_stealth_context(
         try:
             yield p, browser, context, page
         finally:
+            # Persist refreshed cookies (e.g. Google SIDCC/OSID, TikTok msToken) when still logged in
+            if storage_state_path:
+                try:
+                    current_url = (page.url or "").lower()
+                    if "accounts.google.com" not in current_url and "/login" not in current_url and "/about" not in current_url:
+                        await context.storage_state(path=str(storage_state_path))
+                except Exception:
+                    pass
             await context.close()
             await browser.close()
 

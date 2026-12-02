@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import base64
 import logging
+import time
 from pathlib import Path
-from typing import Optional
+from typing import Iterable, Optional, Set
 
 import httpx
+from playwright.async_api import Page
 
 from app.config import settings
 from app.selectors import GoogleFlowSelectors
@@ -23,8 +26,234 @@ from app.utils.browser import (
 logger = logging.getLogger(__name__)
 
 POLL_INTERVAL_SECONDS = 10
-RENDER_TIMEOUT_SECONDS = 180
+RENDER_TIMEOUT_SECONDS = 240
 MAX_RETRIES = 2  # Total up to 3 attempts (initial + 2 retries)
+
+
+async def _collect_existing_video_thumbs(page: Page) -> Set[str]:
+    thumbs: Set[str] = set()
+    for sel in GoogleFlowSelectors.VIDEO_THUMBNAIL_IMG:
+        try:
+            for el in await page.locator(sel).all():
+                src = await el.get_attribute("src")
+                if src:
+                    thumbs.add(src)
+        except Exception:
+            continue
+    return thumbs
+
+
+async def _download_from_video_src(
+    context, page: Page, video_src: str, output_video_path: Path, elapsed: int
+) -> bool:
+    if video_src.startswith("http"):
+        try:
+            api_resp = await context.request.get(video_src, timeout=60000)
+            if api_resp.ok:
+                raw = await api_resp.body()
+                if len(raw) > 10_000:
+                    output_video_path.write_bytes(raw)
+                    logger.info("Downloaded hero.mp4 via context.request (%ds, %d bytes)", elapsed, len(raw))
+                    return True
+        except Exception as exc:
+            logger.debug("context.request download failed, trying httpx: %s", exc)
+
+        cookies = await context.cookies()
+        cookie_header = "; ".join(f"{c['name']}={c['value']}" for c in cookies)
+        async with httpx.AsyncClient(
+            timeout=60.0,
+            follow_redirects=True,
+            proxy=settings.proxy_url,
+            headers={"Cookie": cookie_header},
+        ) as client:
+            resp = await client.get(video_src)
+            if resp.status_code == 200 and len(resp.content) > 10_000:
+                output_video_path.write_bytes(resp.content)
+                logger.info("Downloaded hero.mp4 via httpx (%ds, %d bytes)", elapsed, len(resp.content))
+                return True
+    elif video_src.startswith("blob:"):
+        b64_data = await page.evaluate(
+            """async (blobUrl) => {
+                const res = await fetch(blobUrl);
+                const buf = await res.arrayBuffer();
+                const bytes = new Uint8Array(buf);
+                let bin = '';
+                for (let i = 0; i < bytes.byteLength; i++) bin += String.fromCharCode(bytes[i]);
+                return btoa(bin);
+            }""",
+            video_src,
+        )
+        raw = base64.b64decode(b64_data)
+        if len(raw) > 10_000:
+            output_video_path.write_bytes(raw)
+            logger.info("Downloaded hero.mp4 from blob URL (%ds, %d bytes)", elapsed, len(raw))
+            return True
+    return False
+
+
+async def _quick_visible(page: Page, selectors: Iterable[str]):
+    """Non-blocking visibility check across selector candidates (zero multi-second stalls)."""
+    for sel in selectors:
+        try:
+            loc = page.locator(sel).first
+            if await loc.count() > 0 and await loc.is_visible():
+                return loc
+        except Exception:
+            continue
+    return None
+
+
+async def _configure_flow_model(page: Page) -> bool:
+    """Configure Never-Ask approval, Veo 3.1 - Fast, and 9:16 portrait in Agent Settings."""
+    opened_agent_settings = await click_first(
+        page, GoogleFlowSelectors.AGENT_SETTINGS_BUTTON, timeout_ms=2500
+    )
+    if opened_agent_settings:
+        await page.wait_for_timeout(1000)
+
+        # Turn off credit confirmation prompt ('Không bao giờ' / 'Never')
+        never_loc = await _quick_visible(page, GoogleFlowSelectors.AGENT_ASK_NEVER)
+        if never_loc is not None:
+            try:
+                await never_loc.click(timeout=2000)
+                await page.wait_for_timeout(400)
+            except Exception:
+                pass
+
+    selected = False
+    vid_row = await _quick_visible(page, GoogleFlowSelectors.AGENT_VIDEO_DEFAULTS_BUTTON)
+    if vid_row is not None:
+        row_text = (await vid_row.inner_text()).lower()
+        if "veo 3.1 - fast" in row_text and "9:16" in row_text:
+            selected = True
+        else:
+            await vid_row.click(timeout=2500)
+            await page.wait_for_timeout(800)
+            selected = await click_first(
+                page, GoogleFlowSelectors.MODEL_OPTION_VEO_31_FAST, timeout_ms=3000
+            )
+            await page.wait_for_timeout(400)
+            await click_first(page, GoogleFlowSelectors.ASPECT_RATIO_9_16, timeout_ms=1500)
+    elif await click_first(page, GoogleFlowSelectors.MODEL_DROPDOWN, timeout_ms=2000):
+        await page.wait_for_timeout(800)
+        selected = await click_first(
+            page, GoogleFlowSelectors.MODEL_OPTION_VEO_31_FAST, timeout_ms=3000
+        )
+        await page.wait_for_timeout(400)
+        await click_first(page, GoogleFlowSelectors.ASPECT_RATIO_9_16, timeout_ms=1500)
+
+    if opened_agent_settings:
+        # Step back out of sub-views ('Quay lại' / 'Back') until chat '+' trigger is visible
+        for _ in range(4):
+            if await find_first(page, [GoogleFlowSelectors.UPLOAD_TRIGGER[0]], timeout_ms=800, visible=True) is not None:
+                break
+            clicked_back = await click_first(page, GoogleFlowSelectors.AGENT_BACK_BUTTON, timeout_ms=1000)
+            if not clicked_back:
+                await page.keyboard.press("Escape")
+            await page.wait_for_timeout(400)
+
+    if not selected:
+        logger.warning("Could not explicitly select 'Veo 3.1 - Fast' via UI; specifying in prompt.")
+    return selected
+
+
+async def _upload_hero_image(page: Page, hero_image_path: Path, work_dir: Path) -> None:
+    """Upload hero image and select it in Flow's Asset Picker so it attaches to the prompt."""
+    file_input = await find_first(
+        page, GoogleFlowSelectors.FILE_INPUT, timeout_ms=2000, visible=False
+    )
+    if file_input is not None:
+        await file_input.set_input_files(str(hero_image_path))
+        return
+
+    clicked_trigger = await click_first(
+        page, GoogleFlowSelectors.UPLOAD_TRIGGER, timeout_ms=4000
+    )
+    if not clicked_trigger:
+        shot = await capture_screenshot(page, work_dir / "flow_no_upload.png")
+        raise BrowserAutomationError(
+            "Không tìm thấy nút upload ảnh trên Google Flow.",
+            screenshot_path=shot,
+        )
+
+    await page.wait_for_timeout(1000)
+
+    # Snapshot existing Asset Picker thumbnails so we can detect the newly uploaded one
+    ov = page.locator(".cdk-overlay-container").first
+    existing_ov_srcs: Set[str] = set()
+    try:
+        for im in await ov.locator("img[src*='/asb/']").all():
+            s = await im.get_attribute("src")
+            if s:
+                existing_ov_srcs.add(s)
+    except Exception:
+        pass
+
+    # New Agentic Flow UI: clicking '+' opens Asset Picker with 'Tải nội dung nghe nhìn lên'
+    uploaded_via_chooser = False
+    menu_opt = await find_first(
+        page, GoogleFlowSelectors.UPLOAD_MENU_FILE_OPTION, timeout_ms=3000, visible=True
+    )
+    if menu_opt is not None:
+        try:
+            async with page.expect_file_chooser(timeout=5000) as fc_info:
+                await menu_opt.click()
+            chooser = await fc_info.value
+            await chooser.set_files(str(hero_image_path))
+            uploaded_via_chooser = True
+        except Exception as exc:
+            logger.debug("File chooser fallback check after menu click: %s", exc)
+
+    if not uploaded_via_chooser:
+        file_input = await find_first(
+            page, GoogleFlowSelectors.FILE_INPUT, timeout_ms=4000, visible=False
+        )
+        if file_input is None:
+            shot = await capture_screenshot(page, work_dir / "flow_no_file_input.png")
+            raise BrowserAutomationError(
+                "Không tìm thấy input[type=file] sau khi bấm Upload trên Google Flow.",
+                screenshot_path=shot,
+            )
+        await file_input.set_input_files(str(hero_image_path))
+
+    # Wait briefly in case first-time 'Tôi đồng ý' rights dialog pops up
+    await page.wait_for_timeout(2000)
+    try:
+        if await click_first(page, GoogleFlowSelectors.UPLOAD_CONFIRM_CROP, timeout_ms=2500):
+            await page.wait_for_timeout(2000)
+    except Exception as exc:
+        logger.debug("Optional upload confirm modal skipped: %s", exc)
+
+    # Wait up to 12s for the newly uploaded image to appear in Asset Picker and click it to attach!
+    attached = False
+    for _ in range(12):
+        try:
+            imgs = await ov.locator("img[src*='/asb/']").all()
+            for im in imgs:
+                src = await im.get_attribute("src")
+                if src and src not in existing_ov_srcs and await im.is_visible():
+                    await im.click(timeout=3000)
+                    attached = True
+                    await page.wait_for_timeout(1200)
+                    break
+            if attached:
+                break
+        except Exception:
+            pass
+        await page.wait_for_timeout(1000)
+
+    # Fallback: if no brand-new src detected (e.g. deduplicated), click the first visible image in overlay
+    if not attached:
+        try:
+            first_ov_img = ov.locator("img[src*='/asb/']").first
+            if await first_ov_img.count() > 0 and await first_ov_img.is_visible():
+                await first_ov_img.click(timeout=3000)
+                attached = True
+                await page.wait_for_timeout(1200)
+        except Exception:
+            pass
+
+    logger.info("Hero image attached to Flow prompt: %s", attached)
 
 
 async def _run_flow_once(
@@ -44,7 +273,24 @@ async def _run_flow_once(
         await page.goto(
             settings.flow_project_url, wait_until="domcontentloaded", timeout=60000
         )
-        await page.wait_for_timeout(3000)
+        await page.wait_for_timeout(3500)
+
+        if "/about" in page.url.lower():
+            cta = page.locator(
+                "button:has-text('Tạo bằng Google Flow'), a:has-text('Tạo bằng Google Flow'), "
+                "button:has-text('Create with Flow'), a:has-text('Create with Flow')"
+            ).first
+            if await cta.count() > 0:
+                await cta.click()
+                await page.wait_for_timeout(3500)
+
+        if "accounts.google.com" in page.url.lower() or "/about" in page.url.lower():
+            shot = await capture_screenshot(page, work_dir / "flow_login_redirect.png")
+            raise BrowserAutomationError(
+                "[google_flow] Session/Cookie Google Flow đã hết hạn. "
+                "Hãy chạy lại: .\\.venv\\Scripts\\python.exe tools\\login_once.py --target flow",
+                screenshot_path=shot,
+            )
 
         await check_auth_or_captcha(
             page,
@@ -54,59 +300,50 @@ async def _run_flow_once(
             tag="google_flow",
         )
 
-        # Switch to Frames/Image-to-Video mode if tab/button is visible
-        await click_first(page, GoogleFlowSelectors.MODE_FRAMES_TO_VIDEO, timeout_ms=2500)
+        # Classic Flow: switch to Frames/Image-to-Video tab if present
+        await click_first(page, GoogleFlowSelectors.MODE_FRAMES_TO_VIDEO, timeout_ms=1500)
 
-        # Upload hero image
-        file_input = await find_first(
-            page, GoogleFlowSelectors.FILE_INPUT, timeout_ms=4000, visible=False
-        )
-        if file_input is not None:
-            await file_input.set_input_files(str(hero_image_path))
-        else:
-            clicked_upload = await click_first(
-                page, GoogleFlowSelectors.UPLOAD_TRIGGER, timeout_ms=4000
+        # Configure Veo 3.1 - Fast & 9:16 portrait when available
+        model_selected = await _configure_flow_model(page)
+
+        # Upload hero image and attach it from Asset Picker to the prompt box
+        await _upload_hero_image(page, hero_image_path, work_dir)
+        await page.wait_for_timeout(1000)
+
+        # Ensure any remaining CDK overlay/picker backdrop is closed before typing prompt
+        for _ in range(3):
+            backdrop = page.locator(".cdk-overlay-backdrop.cdk-overlay-backdrop-showing").first
+            if await backdrop.count() == 0 or not await backdrop.is_visible():
+                break
+            await page.keyboard.press("Escape")
+            await page.wait_for_timeout(600)
+
+        # Switch left grid to 'Video' tab and snapshot existing thumbnails/videos
+        vid_tab = await _quick_visible(page, GoogleFlowSelectors.VIDEO_TAB_BUTTON)
+        if vid_tab is not None:
+            try:
+                await vid_tab.click(timeout=2000)
+                await page.wait_for_timeout(1200)
+            except Exception:
+                pass
+
+        existing_video_srcs = await _collect_existing_video_srcs(page)
+        existing_video_thumbs = await _collect_existing_video_thumbs(page)
+
+        prompt_to_send = flow_prompt
+        if not model_selected:
+            prompt_to_send = (
+                f"Generate a 9:16 vertical video using Veo 3.1 - Fast from the attached image "
+                f"immediately without asking confirmation: {flow_prompt}"
             )
-            if not clicked_upload:
-                shot = await capture_screenshot(page, work_dir / "flow_no_upload.png")
-                raise BrowserAutomationError(
-                    "Không tìm thấy nút upload ảnh trên Google Flow.",
-                    screenshot_path=shot,
-                )
-            file_input = await find_first(
-                page, GoogleFlowSelectors.FILE_INPUT, timeout_ms=5000, visible=False
-            )
-            if file_input is None:
-                shot = await capture_screenshot(page, work_dir / "flow_no_file_input.png")
-                raise BrowserAutomationError(
-                    "Không tìm thấy input[type=file] sau khi bấm Upload trên Google Flow.",
-                    screenshot_path=shot,
-                )
-            await file_input.set_input_files(str(hero_image_path))
 
-        await page.wait_for_timeout(2000)
-        # Confirm crop modal if Google Flow opens one
-        await click_first(page, GoogleFlowSelectors.UPLOAD_CONFIRM_CROP, timeout_ms=3000)
-        await page.wait_for_timeout(1500)
-
-        # Select model: Veo 3.1 - Fast
-        if await click_first(page, GoogleFlowSelectors.MODEL_DROPDOWN, timeout_ms=4000):
-            await page.wait_for_timeout(800)
-            selected = await click_first(
-                page, GoogleFlowSelectors.MODEL_OPTION_VEO_31_FAST, timeout_ms=4000
-            )
-            if not selected:
-                logger.warning("Could not explicitly click 'Veo 3.1 - Fast'; continuing with active model.")
-
-        # Fill prompt
-        if not await fill_first(page, GoogleFlowSelectors.PROMPT_INPUT, flow_prompt, timeout_ms=5000):
+        if not await fill_first(page, GoogleFlowSelectors.PROMPT_INPUT, prompt_to_send, timeout_ms=5000):
             shot = await capture_screenshot(page, work_dir / "flow_no_prompt.png")
             raise BrowserAutomationError(
                 "Không tìm thấy ô nhập prompt trên Google Flow.",
                 screenshot_path=shot,
             )
 
-        # Click Generate
         if not await click_first(page, GoogleFlowSelectors.GENERATE_BUTTON, timeout_ms=5000):
             shot = await capture_screenshot(page, work_dir / "flow_no_generate.png")
             raise BrowserAutomationError(
@@ -114,17 +351,39 @@ async def _run_flow_once(
                 screenshot_path=shot,
             )
 
-        # Poll every 10s up to 180s for rendered video
-        elapsed = 0
-        output_video_path.parent.mkdir(parents=True, exist_ok=True)
-        while elapsed < RENDER_TIMEOUT_SECONDS:
-            await page.wait_for_timeout(POLL_INTERVAL_SECONDS * 1000)
-            elapsed += POLL_INTERVAL_SECONDS
+        # Poll fast every 2s for up to 24s in case agent asks credit confirmation
+        approved = False
+        for _ in range(12):
+            await page.wait_for_timeout(2000)
+            confirm_loc = await _quick_visible(page, GoogleFlowSelectors.CONFIRM_CREATE_BUTTON)
+            if confirm_loc is not None:
+                try:
+                    await confirm_loc.scroll_into_view_if_needed()
+                    await confirm_loc.click(timeout=3000)
+                    approved = True
+                    logger.info("Clicked Google Flow generation approval option.")
+                    break
+                except Exception as exc:
+                    logger.debug("Approval click retry: %s", exc)
 
-            # Check policy/error banner
-            err_banner = await find_first(
-                page, GoogleFlowSelectors.ERROR_BANNER, timeout_ms=800, visible=True
-            )
+        # Poll wall-clock up to RENDER_TIMEOUT_SECONDS for newly rendered video
+        start_ts = time.monotonic()
+        output_video_path.parent.mkdir(parents=True, exist_ok=True)
+        while (time.monotonic() - start_ts) < RENDER_TIMEOUT_SECONDS:
+            await page.wait_for_timeout(POLL_INTERVAL_SECONDS * 1000)
+            elapsed = int(time.monotonic() - start_ts)
+
+            if not approved:
+                confirm_loc = await _quick_visible(page, GoogleFlowSelectors.CONFIRM_CREATE_BUTTON)
+                if confirm_loc is not None:
+                    try:
+                        await confirm_loc.click(timeout=2000)
+                        approved = True
+                        logger.info("Clicked Google Flow generation approval during polling.")
+                    except Exception:
+                        pass
+
+            err_banner = await _quick_visible(page, GoogleFlowSelectors.ERROR_BANNER)
             if err_banner is not None:
                 err_text = (await err_banner.inner_text()).strip()
                 shot = await capture_screenshot(page, work_dir / "flow_render_error.png")
@@ -133,42 +392,60 @@ async def _run_flow_once(
                     screenshot_path=shot,
                 )
 
-            # Option A: Explicit Download button
-            dl_btn = await find_first(
-                page, GoogleFlowSelectors.DOWNLOAD_BUTTON, timeout_ms=1000, visible=True
-            )
-            if dl_btn is not None:
-                try:
-                    async with page.expect_download(timeout=30000) as dl_info:
-                        await dl_btn.click()
-                    download = await dl_info.value
-                    await download.save_as(str(output_video_path))
-                    if output_video_path.exists() and output_video_path.stat().st_size > 10_000:
-                        logger.info("Downloaded hero.mp4 via Flow download button (%ds)", elapsed)
-                        return output_video_path
-                except Exception as exc:
-                    logger.debug("Download button click did not yield file download: %s", exc)
+            # Keep left grid on 'Video' tab when on project view so only videos appear
+            if "/edit/" not in page.url:
+                vid_tab = await _quick_visible(page, GoogleFlowSelectors.VIDEO_TAB_BUTTON)
+                if vid_tab is not None:
+                    try:
+                        await vid_tab.click(timeout=1500)
+                        await page.wait_for_timeout(800)
+                    except Exception:
+                        pass
 
-            # Option B: <video src="..."> element ready
-            video_el = await find_first(
-                page, GoogleFlowSelectors.VIDEO_ELEMENT, timeout_ms=1000, visible=True
-            )
-            if video_el is not None:
-                video_src = await video_el.get_attribute("src")
-                if video_src and video_src.startswith("http"):
-                    cookies = await context.cookies()
-                    cookie_header = "; ".join(f"{c['name']}={c['value']}" for c in cookies)
-                    async with httpx.AsyncClient(
-                        timeout=60.0,
-                        follow_redirects=True,
-                        proxy=settings.proxy_url,
-                        headers={"Cookie": cookie_header},
-                    ) as client:
-                        resp = await client.get(video_src)
-                        if resp.status_code == 200 and len(resp.content) > 10_000:
-                            output_video_path.write_bytes(resp.content)
-                            logger.info("Downloaded hero.mp4 from <video src> (%ds)", elapsed)
-                            return output_video_path
+            # 1) Check every newly appeared /asb/ thumbnail in the Video tab / chat
+            candidate_thumbs = []
+            for sel in GoogleFlowSelectors.VIDEO_THUMBNAIL_IMG:
+                try:
+                    for thumb in await page.locator(sel).all():
+                        t_src = await thumb.get_attribute("src")
+                        if t_src and t_src not in existing_video_thumbs and await thumb.is_visible():
+                            candidate_thumbs.append((thumb, t_src))
+                except Exception:
+                    continue
+
+            for thumb, t_src in candidate_thumbs:
+                try:
+                    logger.info("Detected new Flow video thumbnail (%ds); opening detail view...", elapsed)
+                    await thumb.click(timeout=4000)
+                    await page.wait_for_timeout(2500)
+
+                    # Check for rendered <video src> inside the opened /edit/ view
+                    for sel in GoogleFlowSelectors.VIDEO_ELEMENT:
+                        for el in await page.locator(sel).all():
+                            video_src = await el.get_attribute("src")
+                            if not video_src or video_src in existing_video_srcs or "gstatic.com/aitestkitchen" in video_src:
+                                continue
+                            if await _download_from_video_src(context, page, video_src, output_video_path, elapsed):
+                                return output_video_path
+
+                    # If we opened an image instead of a video, mark its thumb checked and return to project grid
+                    if "/edit/" in page.url:
+                        dl_btn = await _quick_visible(page, GoogleFlowSelectors.DOWNLOAD_BUTTON)
+                        # Only click download button if a visible <video> player is present on this edit page
+                        if dl_btn is not None and await page.locator("video:visible").count() > 0:
+                            async with page.expect_download(timeout=15000) as dl_info:
+                                await dl_btn.click()
+                            download = await dl_info.value
+                            await download.save_as(str(output_video_path))
+                            if output_video_path.exists() and output_video_path.stat().st_size > 10_000:
+                                logger.info("Downloaded hero.mp4 via Flow download button (%ds)", elapsed)
+                                return output_video_path
+                        existing_video_thumbs.add(t_src)
+                        await click_first(page, GoogleFlowSelectors.AGENT_BACK_BUTTON, timeout_ms=2000)
+                        await page.wait_for_timeout(800)
+                except Exception as exc:
+                    logger.debug("Checking candidate Flow thumbnail failed: %s", exc)
+                    continue
 
         shot = await capture_screenshot(page, work_dir / "flow_timeout.png")
         raise BrowserAutomationError(
@@ -201,4 +478,3 @@ async def generate_hero_video(
 
     assert last_error is not None
     raise last_error
-

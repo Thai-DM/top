@@ -92,72 +92,131 @@ class TikTokShopSelectors:
 
 
 class GoogleFlowSelectors:
-    """Selectors for Google Flow (labs.google/fx/tools/flow)."""
+    """Selectors for Google Flow (flow.google.com & labs.google/fx/tools/flow)."""
 
-    # Image upload (Frames to Video / Ingredients)
+    # Image upload (Frames to Video / Agentic Flow media menu)
     MODE_FRAMES_TO_VIDEO = [
         "button:has-text('Frames to Video')",
         "button:has-text('Image to Video')",
         "[role='tab']:has-text('Frames')",
     ]
     UPLOAD_TRIGGER = [
+        "button[aria-label*='Thêm thành phần']",
+        "button[aria-label*='Trình đơn thêm nội dung']",
         "button[aria-label*='Add image']",
         "button[aria-label*='Upload']",
         "button:has-text('Upload')",
         "div[class*='upload'] button",
+    ]
+    UPLOAD_MENU_FILE_OPTION = [
+        "button:has-text('Tải nội dung nghe nhìn lên')",
+        "button:has-text('Upload media')",
+        "div[role='menuitem']:has-text('Tải')",
+        "div[role='menuitem']:has-text('Upload')",
     ]
     FILE_INPUT = [
         "input[type='file'][accept*='image']",
         "input[type='file']",
     ]
     UPLOAD_CONFIRM_CROP = [
-        "button:has-text('Crop and Save')",
-        "button:has-text('Save')",
-        "button:has-text('Done')",
+        ".cdk-overlay-container button:has-text('Tôi đồng ý')",
+        ".cdk-overlay-container button:has-text('I agree')",
+        ".cdk-overlay-container button:has-text('Agree')",
+        ".cdk-overlay-container button:has-text('Crop and Save')",
     ]
 
-    # Model selection -> Veo 3.1 - Fast
+    # Model selection -> Veo 3.1 - Fast (classic dropdown or Agent Settings panel)
+    AGENT_SETTINGS_BUTTON = [
+        "button[aria-label='Cài đặt tác nhân']",
+        "button[aria-label*='Agent settings']",
+    ]
+    AGENT_ASK_NEVER = [
+        "button[role='radio']:has-text('Không bao giờ')",
+        "button[role='radio']:has-text('Never')",
+    ]
+    AGENT_VIDEO_DEFAULTS_BUTTON = [
+        "button:has-text('Chế độ mặc định cho video')",
+        "button:has-text('Video defaults')",
+        "button:has-text('Default video')",
+    ]
+    AGENT_BACK_BUTTON = [
+        "button[aria-label='Quay lại']",
+        "button[aria-label='Back']",
+        "button[aria-label='Đóng']",
+        "button[aria-label='Close']",
+    ]
     MODEL_DROPDOWN = [
+        "button:has-text('Omni')",
         "button[aria-label*='Model']",
         "button:has-text('Veo')",
         "div[role='combobox']",
         "button[aria-haspopup='listbox']",
     ]
     MODEL_OPTION_VEO_31_FAST = [
+        "text=Veo 3.1 - Fast",
         "[role='option']:has-text('Veo 3.1 - Fast')",
         "[role='menuitem']:has-text('Veo 3.1 - Fast')",
         "li:has-text('Veo 3.1 - Fast')",
         "button:has-text('Veo 3.1 - Fast')",
-        "div:has-text('Veo 3.1 - Fast')",
+    ]
+    ASPECT_RATIO_9_16 = [
+        "button:has-text('9:16')",
+        "[role='option']:has-text('9:16')",
+        "[role='menuitem']:has-text('9:16')",
     ]
 
     # Prompt & Generate
     PROMPT_INPUT = [
+        "div[role='textbox'][aria-label*='Bạn muốn tạo gì']",
+        "div[contenteditable='true'][role='textbox']",
         "textarea[placeholder*='Describe']",
         "textarea[placeholder*='prompt']",
         "textarea[aria-label*='Prompt']",
-        "div[contenteditable='true'][role='textbox']",
         "textarea",
     ]
     GENERATE_BUTTON = [
+        "button[aria-label*='Bắt đầu tạo']",
         "button[aria-label*='Generate']",
         "button[aria-label*='Create']",
         "button:has-text('Generate')",
         "button:has-text('Create')",
         "button[type='submit']",
     ]
+    CONFIRM_CREATE_BUTTON = [
+        "[role='radio']:has-text('Luôn phê duyệt trong dự án'):not(.read-only)",
+        "[role='radio']:has-text('Always approve in project'):not(.read-only)",
+        "[role='radio']:has-text('Phê duyệt'):not(.read-only)",
+        "[role='radio']:has-text('Approve'):not(.read-only)",
+        "button:has-text('Luôn phê duyệt trong dự án')",
+        "button:has-text('Phê duyệt')",
+        "button:has-text('Approve')",
+        "button:has-text('Tạo video')",
+        "button:has-text('Proceed')",
+    ]
 
     # Output Video & Download
+    VIDEO_TAB_BUTTON = [
+        "button:has-text('videocam'):has-text('Video')",
+        "button:has-text('Video')",
+        "button:has-text('Videos')",
+    ]
+    VIDEO_THUMBNAIL_IMG = [
+        "img[src*='/asb/']",
+    ]
     RENDERING_SPINNER = [
         "[role='progressbar']",
         "div:has-text('Generating')",
-        "span:has-text('Generating')",
+        "span:has-text('Đang tạo')",
     ]
     VIDEO_ELEMENT = [
+        "video[src*='flow-content.google']",
         "video[src]",
         "video source[src]",
     ]
     DOWNLOAD_BUTTON = [
+        "button[aria-label*='Tải nội dung nghe nhìn xuống']",
+        "button[aria-label*='Tải xuống']",
+        "button:has-text('Tải xuống')",
         "button[aria-label*='Download']",
         "a[download]",
         "button:has-text('Download')",
@@ -168,6 +227,8 @@ class GoogleFlowSelectors:
     LOGIN_INDICATOR = [
         "a:has-text('Sign in')",
         "button:has-text('Sign in')",
+        "a:has-text('Đăng nhập')",
+        "button:has-text('Đăng nhập')",
         "input[type='email']",
     ]
     ERROR_BANNER = [

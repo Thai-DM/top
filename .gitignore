@@ -6,4 +6,5 @@ data/
 *.db
 .venv/
 venv/
+bin/
 
