@@ -9,8 +9,8 @@ Skill này tự động hóa trọn gói quy trình sản xuất **2 video kể 
 
 ## Kiến trúc & Quy trình 4 bước
 
-1. **Sinh kịch bản & Prompt không trùng lặp** ([story_planner.py](../../../app/services/story_planner.py))
-   - Dùng Gemini 2.5 Flash (nếu có `GEMINI_API_KEY`) hoặc kho truyện kinh dị nội bộ (khi bỏ trống key), đối chiếu bảng SQLite `story_history` (`story_slug`) để không bao giờ lặp lại truyện đã làm.
+1. **Tự tìm kiếm chủ đề, sinh kịch bản & Prompt không trùng lặp** ([story_planner.py](../../../app/services/story_planner.py))
+   - Tự động tìm kiếm truyền thuyết đô thị, chuyện ma dân gian và bí ẩn thực tế trên web (Wikipedia tiếng Việt API — không cần API key, không dính CAPTCHA), kết hợp Gemini 2.5 Flash (nếu có `GEMINI_API_KEY`) hoặc kho truyện nội bộ dự phòng, đối chiếu bảng SQLite `story_history` (`story_slug`) để không bao giờ lặp lại truyện đã làm.
    - Cấu trúc 4 hồi chuẩn `@hlkinhdi` (40–50 giây): Xem chi tiết công thức viết kịch bản và quy tắc né từ khóa nhạy cảm trong [story_prompts.md](references/story_prompts.md).
 2. **Tạo video nền u tối bằng Google Flow** ([flow_worker.py](../../../app/services/flow_worker.py))
    - Gọi `generate_story_clips()` ở chế độ **Text-to-Video** (không cần ảnh đầu vào), model **Veo 3.1 - Fast**, khung 9:16, sinh tối đa `STORY_FLOW_CLIPS` (mặc định `2` clip ~8s mỗi clip).
