@@ -435,6 +435,7 @@ async def _generate_clip_on_open_page(
 
     start_ts = time.monotonic()
     active_target_src: Optional[str] = None
+    retried_in_page = False
     output_video_path.parent.mkdir(parents=True, exist_ok=True)
     while (time.monotonic() - start_ts) < RENDER_TIMEOUT_SECONDS:
         await page.wait_for_timeout(POLL_INTERVAL_SECONDS * 1000)
@@ -450,10 +451,34 @@ async def _generate_clip_on_open_page(
                 except Exception:
                     pass
 
+        credit_out = await _quick_visible(page, GoogleFlowSelectors.OUT_OF_CREDITS)
+        if credit_out is not None:
+            shot = await capture_screenshot(page, work_dir / "flow_out_of_credits.png")
+            raise BrowserAutomationError(
+                "[google_flow_credits] Tài khoản Google Flow đã hết tín dụng AI. "
+                "Vui lòng nạp thêm hoặc đổi tài khoản Google Flow rồi chạy: "
+                ".\\.venv\\Scripts\\python.exe tools\\login_once.py --target flow",
+                screenshot_path=shot,
+            )
+
         err_banner = await _quick_visible(page, GoogleFlowSelectors.ERROR_BANNER)
         if err_banner is not None:
             err_text = (await err_banner.inner_text()).strip()
+            if not retried_in_page and await click_first(page, GoogleFlowSelectors.RETRY_BUTTON, timeout_ms=2000):
+                retried_in_page = True
+                logger.warning("Google Flow showed error ('%s'); clicked Retry once and waiting...", err_text)
+                await page.wait_for_timeout(5000)
+                continue
+
+            low_credit = await _quick_visible(page, GoogleFlowSelectors.LOW_CREDITS_WARNING)
             shot = await capture_screenshot(page, work_dir / "flow_render_error.png")
+            if low_credit is not None:
+                raise BrowserAutomationError(
+                    "[google_flow_credits] Google Flow báo lỗi ('Đã xảy ra lỗi') và đang cảnh báo "
+                    "sắp/đã hết tín dụng AI. Hãy kiểm tra tín dụng trên Flow hoặc đổi tài khoản Google "
+                    "(.\\.venv\\Scripts\\python.exe tools\\login_once.py --target flow).",
+                    screenshot_path=shot,
+                )
             raise BrowserAutomationError(
                 f"Google Flow báo lỗi render: {err_text}",
                 screenshot_path=shot,
@@ -721,32 +746,46 @@ async def generate_story_clips(
         logger.warning("Shared Flow session aborted (%s)", exc)
 
     # Fallback: complete any remaining scenes in fresh sessions with character_bible intact
-    for idx in range(len(clips) + 1, len(prompts) + 1):
-        out_path = work_dir / f"scene_{idx}.mp4"
-        scene_prompt = _build_story_scene_prompt(idx, prompts[idx - 1], character_bible)
-        clip_ok = False
-        for attempt in range(1, 3):
-            try:
-                logger.info("Flow story scene %d/%d (fallback attempt %d/2)", idx, len(prompts), attempt)
-                await _run_flow_once(
-                    None,
-                    scene_prompt,
-                    out_path,
-                    work_dir,
-                    duration_hint="12-second ",
-                    start_new_chat=True,
-                    seen_hashes=seen_hashes,
-                    seen_edit_urls=seen_edit_urls,
-                    seen_thumbs=seen_thumbs,
-                )
-                clips.append(out_path)
-                clip_ok = True
+    def _is_fatal_flow_error(err: Optional[Exception]) -> bool:
+        if err is None:
+            return False
+        msg = str(err)
+        return "[google_flow_credits]" in msg or "Session/Cookie" in msg
+
+    if not _is_fatal_flow_error(last_error):
+        for idx in range(len(clips) + 1, len(prompts) + 1):
+            out_path = work_dir / f"scene_{idx}.mp4"
+            scene_prompt = _build_story_scene_prompt(idx, prompts[idx - 1], character_bible)
+            clip_ok = False
+            for attempt in range(1, 3):
+                try:
+                    logger.info("Flow story scene %d/%d (fallback attempt %d/2)", idx, len(prompts), attempt)
+                    await _run_flow_once(
+                        None,
+                        scene_prompt,
+                        out_path,
+                        work_dir,
+                        duration_hint="12-second ",
+                        start_new_chat=True,
+                        seen_hashes=seen_hashes,
+                        seen_edit_urls=seen_edit_urls,
+                        seen_thumbs=seen_thumbs,
+                    )
+                    clips.append(out_path)
+                    clip_ok = True
+                    break
+                except Exception as exc:
+                    last_error = exc
+                    logger.warning("Story scene %d fallback attempt %d failed: %s", idx, attempt, exc)
+                    if _is_fatal_flow_error(exc):
+                        break
+            if _is_fatal_flow_error(last_error):
                 break
-            except Exception as exc:
-                last_error = exc
-                logger.warning("Story scene %d fallback attempt %d failed: %s", idx, attempt, exc)
-        if not clip_ok and clips:
-            logger.warning("Continuing story assembly with %d rendered clip(s).", len(clips))
+            if not clip_ok and not clips:
+                logger.error("Aborting story generation: scene %d failed with 0 rendered clips.", idx)
+                break
+            if not clip_ok and clips:
+                logger.warning("Continuing story assembly with %d rendered clip(s).", len(clips))
 
     if not clips:
         assert last_error is not None

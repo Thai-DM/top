@@ -258,8 +258,24 @@ class GoogleFlowSelectors:
     ]
     ERROR_BANNER = [
         "[role='alert']",
+        "text=Đã xảy ra lỗi",
         "div:has-text('Something went wrong')",
         "div:has-text('violates our policies')",
+    ]
+    RETRY_BUTTON = [
+        "button:has-text('Thử lại')",
+        "button:has-text('Retry')",
+    ]
+    OUT_OF_CREDITS = [
+        "text=đã hết tín dụng",
+        "text=You have run out",
+        "text=You're out of",
+        "text=No credits",
+        "text=Insufficient credits",
+    ]
+    LOW_CREDITS_WARNING = [
+        "text=sắp dùng hết tín dụng",
+        "text=running low on",
     ]
 
 
