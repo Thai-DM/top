@@ -116,8 +116,8 @@ async def _quick_visible(page: Page, selectors: Iterable[str]):
     return None
 
 
-async def _configure_flow_model(page: Page) -> bool:
-    """Configure Never-Ask approval, Veo 3.1 - Fast, and 9:16 portrait in Agent Settings."""
+async def _configure_flow_model(page: Page) -> Optional[str]:
+    """Configure Never-Ask approval, preferred video model (Veo 3.1 Fast -> Lite -> Omni), and 9:16."""
     opened_agent_settings = await click_first(
         page, GoogleFlowSelectors.AGENT_SETTINGS_BUTTON, timeout_ms=2500
     )
@@ -133,25 +133,39 @@ async def _configure_flow_model(page: Page) -> bool:
             except Exception:
                 pass
 
-    selected = False
+    selected_model: Optional[str] = None
     vid_row = await _quick_visible(page, GoogleFlowSelectors.AGENT_VIDEO_DEFAULTS_BUTTON)
     if vid_row is not None:
         row_text = (await vid_row.inner_text()).lower()
-        if "veo 3.1 - fast" in row_text and "9:16" in row_text:
-            selected = True
+        if "9:16" in row_text and any(
+            m in row_text for m in ("veo 3.1 - fast", "veo 3.1 - lite", "omni 1.2 flash")
+        ):
+            selected_model = "default"
         else:
             await vid_row.click(timeout=2500)
             await page.wait_for_timeout(800)
-            selected = await click_first(
-                page, GoogleFlowSelectors.MODEL_OPTION_VEO_31_FAST, timeout_ms=3000
-            )
+            fast_loc = await _quick_visible(page, GoogleFlowSelectors.MODEL_OPTION_VEO_31_FAST)
+            if fast_loc is not None:
+                await fast_loc.click(timeout=2000)
+                selected_model = "Veo 3.1 - Fast"
+            else:
+                fb_loc = await _quick_visible(page, GoogleFlowSelectors.MODEL_OPTION_FALLBACK)
+                if fb_loc is not None:
+                    await fb_loc.click(timeout=2000)
+                    selected_model = "default"
             await page.wait_for_timeout(400)
             await click_first(page, GoogleFlowSelectors.ASPECT_RATIO_9_16, timeout_ms=1500)
     elif await click_first(page, GoogleFlowSelectors.MODEL_DROPDOWN, timeout_ms=2000):
         await page.wait_for_timeout(800)
-        selected = await click_first(
-            page, GoogleFlowSelectors.MODEL_OPTION_VEO_31_FAST, timeout_ms=3000
-        )
+        fast_loc = await _quick_visible(page, GoogleFlowSelectors.MODEL_OPTION_VEO_31_FAST)
+        if fast_loc is not None:
+            await fast_loc.click(timeout=2000)
+            selected_model = "Veo 3.1 - Fast"
+        else:
+            fb_loc = await _quick_visible(page, GoogleFlowSelectors.MODEL_OPTION_FALLBACK)
+            if fb_loc is not None:
+                await fb_loc.click(timeout=2000)
+                selected_model = "default"
         await page.wait_for_timeout(400)
         await click_first(page, GoogleFlowSelectors.ASPECT_RATIO_9_16, timeout_ms=1500)
 
@@ -165,9 +179,9 @@ async def _configure_flow_model(page: Page) -> bool:
                 await page.keyboard.press("Escape")
             await page.wait_for_timeout(400)
 
-    if not selected:
-        logger.warning("Could not explicitly select 'Veo 3.1 - Fast' via UI; specifying in prompt.")
-    return selected
+    if not selected_model:
+        logger.info("Using Google Flow active default video model (Veo 3.1 - Fast not active on account).")
+    return selected_model
 
 
 async def _upload_hero_image(page: Page, hero_image_path: Path, work_dir: Path) -> None:
@@ -313,11 +327,12 @@ async def _run_flow_once(
             tag="google_flow",
         )
 
-        # Classic Flow: switch to Frames/Image-to-Video tab if present
-        await click_first(page, GoogleFlowSelectors.MODE_FRAMES_TO_VIDEO, timeout_ms=1500)
+        # Classic Flow: switch to Frames/Image-to-Video tab only when uploading a hero image
+        if hero_image_path is not None:
+            await click_first(page, GoogleFlowSelectors.MODE_FRAMES_TO_VIDEO, timeout_ms=1500)
 
-        # Configure Veo 3.1 - Fast & 9:16 portrait when available
-        model_selected = await _configure_flow_model(page)
+        # Configure available video model & 9:16 portrait when available
+        selected_model = await _configure_flow_model(page)
 
         # Upload hero image only when image-to-video is requested
         if hero_image_path is not None:
@@ -344,11 +359,15 @@ async def _run_flow_once(
         existing_video_srcs = await _collect_existing_video_srcs(page)
         existing_video_thumbs = await _collect_existing_video_thumbs(page)
 
-        prompt_to_send = flow_prompt
-        if not model_selected:
-            source_hint = "from the attached image " if hero_image_path is not None else ""
+        source_hint = "from the attached image " if hero_image_path is not None else ""
+        if selected_model == "Veo 3.1 - Fast":
             prompt_to_send = (
                 f"Generate a 9:16 vertical video using Veo 3.1 - Fast {source_hint}"
+                f"immediately without asking confirmation: {flow_prompt}"
+            )
+        else:
+            prompt_to_send = (
+                f"Generate a 9:16 vertical video using your default video model {source_hint}"
                 f"immediately without asking confirmation: {flow_prompt}"
             )
 

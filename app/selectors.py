@@ -161,6 +161,15 @@ class GoogleFlowSelectors:
         "li:has-text('Veo 3.1 - Fast')",
         "button:has-text('Veo 3.1 - Fast')",
     ]
+    MODEL_OPTION_FALLBACK = [
+        "button:has-text('Veo 3.1 - Lite')",
+        "[role='option']:has-text('Veo 3.1 - Lite')",
+        "[role='menuitem']:has-text('Veo 3.1 - Lite')",
+        "text=Veo 3.1 - Lite",
+        "button:has-text('Omni 1.2 Flash')",
+        "[role='option']:has-text('Omni 1.2 Flash')",
+        "text=Omni 1.2 Flash",
+    ]
     ASPECT_RATIO_9_16 = [
         "button:has-text('9:16')",
         "[role='option']:has-text('9:16')",
