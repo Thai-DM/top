@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple
 
 from aiogram import BaseMiddleware, Bot, Dispatcher, F, Router
+from aiogram.exceptions import TelegramBadRequest
 from aiogram.filters import Command, CommandObject
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
@@ -323,10 +324,16 @@ def create_bot_and_dispatcher(worker: PipelineWorker) -> tuple[Bot, Dispatcher]:
     async def handle_tiktok_json_upload(message: Message, state: FSMContext) -> None:
         await _process_session_document(message, "tiktok", state)
 
+    async def _safe_callback_answer(callback: CallbackQuery, text: Optional[str] = None) -> None:
+        try:
+            await callback.answer(text)
+        except TelegramBadRequest as exc:
+            logger.debug("Ignored expired callback answer: %s", exc)
+
     @router.callback_query(F.data.startswith("quick:"))
     async def cb_quick_action(callback: CallbackQuery) -> None:
         action = callback.data.split(":", 1)[1]
-        await callback.answer()
+        await _safe_callback_answer(callback)
         if callback.message:
             await _run_quick_action(action, "", callback.message)
 
@@ -334,7 +341,7 @@ def create_bot_and_dispatcher(worker: PipelineWorker) -> tuple[Bot, Dispatcher]:
     @router.callback_query(F.data.startswith("approve_post:"))
     async def cb_approve_post(callback: CallbackQuery) -> None:
         job_id = int(callback.data.split(":", 1)[1])
-        await callback.answer("Đang đưa vào hàng đợi ĐĂNG CÔNG KHAI...")
+        await _safe_callback_answer(callback, "Đang đưa vào hàng đợi ĐĂNG CÔNG KHAI...")
         await callback.message.edit_reply_markup(reply_markup=None)
         await worker.enqueue_approved_upload(job_id, PublishMode.AUTO_POST)
         await callback.message.answer(f"🚀 Đã duyệt ĐĂNG Job #{job_id}.")
@@ -342,7 +349,7 @@ def create_bot_and_dispatcher(worker: PipelineWorker) -> tuple[Bot, Dispatcher]:
     @router.callback_query(F.data.startswith("approve_draft:"))
     async def cb_approve_draft(callback: CallbackQuery) -> None:
         job_id = int(callback.data.split(":", 1)[1])
-        await callback.answer("Đang đưa vào hàng đợi LƯU NHÁP...")
+        await _safe_callback_answer(callback, "Đang đưa vào hàng đợi LƯU NHÁP...")
         await callback.message.edit_reply_markup(reply_markup=None)
         await worker.enqueue_approved_upload(job_id, PublishMode.AUTO_DRAFT)
         await callback.message.answer(f"📝 Đã duyệt LƯU NHÁP Job #{job_id}.")
@@ -351,7 +358,7 @@ def create_bot_and_dispatcher(worker: PipelineWorker) -> tuple[Bot, Dispatcher]:
     async def cb_reject_job(callback: CallbackQuery) -> None:
         job_id = int(callback.data.split(":", 1)[1])
         await worker.reject_job(job_id)
-        await callback.answer("Đã hủy job và xóa file tạm.")
+        await _safe_callback_answer(callback, "Đã hủy job và xóa file tạm.")
         await callback.message.edit_reply_markup(reply_markup=None)
         await callback.message.answer(f"🗑 Đã hủy Job #{job_id} và dọn dẹp file tạm.")
 
