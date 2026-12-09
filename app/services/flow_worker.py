@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import logging
 import time
 from pathlib import Path
@@ -284,7 +285,7 @@ async def _upload_hero_image(page: Page, hero_image_path: Path, work_dir: Path) 
 
 
 async def _prepare_flow_page(
-    page: Page, work_dir: Path, use_image_mode: bool
+    page: Page, work_dir: Path, use_image_mode: bool, start_new_chat: bool = False
 ) -> Optional[str]:
     """Open FLOW_PROJECT_URL, verify Google auth, and configure model/aspect ratio."""
     await page.goto(
@@ -319,6 +320,10 @@ async def _prepare_flow_page(
 
     if use_image_mode:
         await click_first(page, GoogleFlowSelectors.MODE_FRAMES_TO_VIDEO, timeout_ms=1500)
+    elif start_new_chat:
+        if await click_first(page, GoogleFlowSelectors.NEW_CHAT_BUTTON, timeout_ms=1500):
+            logger.info("Started fresh Google Flow chat session for new story.")
+            await page.wait_for_timeout(1200)
 
     return await _configure_flow_model(page)
 
@@ -359,6 +364,9 @@ async def _generate_clip_on_open_page(
     work_dir: Path,
     selected_model: Optional[str],
     duration_hint: str = "",
+    seen_hashes: Optional[Set[str]] = None,
+    seen_edit_urls: Optional[Set[str]] = None,
+    seen_thumbs: Optional[Set[str]] = None,
 ) -> Path:
     """Submit a single generation prompt on an already-open Flow project page and download MP4."""
     if hero_image_path is not None:
@@ -376,12 +384,14 @@ async def _generate_clip_on_open_page(
     if vid_tab is not None:
         try:
             await vid_tab.click(timeout=2000)
-            await page.wait_for_timeout(1200)
+            await page.wait_for_timeout(2500)
         except Exception:
             pass
 
     existing_video_srcs = await _collect_existing_video_srcs(page)
     existing_video_thumbs = await _collect_existing_video_thumbs(page)
+    if seen_thumbs:
+        existing_video_thumbs.update(seen_thumbs)
 
     source_hint = "from the attached image " if hero_image_path is not None else ""
     if selected_model == "Veo 3.1 - Fast":
@@ -486,6 +496,17 @@ async def _generate_clip_on_open_page(
                     continue
 
         if "/edit/" in page.url:
+            if seen_edit_urls is not None and page.url in seen_edit_urls:
+                logger.info("Skipping already-visited Flow clip URL: %s", page.url)
+                if active_target_src:
+                    existing_video_thumbs.add(active_target_src)
+                    if seen_thumbs is not None:
+                        seen_thumbs.add(active_target_src)
+                    active_target_src = None
+                await click_first(page, GoogleFlowSelectors.AGENT_BACK_BUTTON, timeout_ms=2000)
+                await page.wait_for_timeout(1000)
+                continue
+
             for _ in range(4):
                 if await page.locator("video[src*='flow-content.google'], video:visible[src]").count() > 0:
                     break
@@ -498,6 +519,18 @@ async def _generate_clip_on_open_page(
                         if not video_src or video_src in existing_video_srcs or "gstatic.com/aitestkitchen" in video_src:
                             continue
                         if await _download_from_video_src(context, page, video_src, output_video_path, elapsed):
+                            file_hash = hashlib.sha1(output_video_path.read_bytes()).hexdigest()
+                            if seen_hashes is not None and file_hash in seen_hashes:
+                                logger.warning("Downloaded duplicate Flow clip (sha1=%s); rejecting and waiting for new render.", file_hash[:8])
+                                output_video_path.unlink(missing_ok=True)
+                                existing_video_srcs.add(video_src)
+                                break
+                            if seen_hashes is not None:
+                                seen_hashes.add(file_hash)
+                            if seen_edit_urls is not None:
+                                seen_edit_urls.add(page.url)
+                            if seen_thumbs is not None and active_target_src:
+                                seen_thumbs.add(active_target_src)
                             return output_video_path
                 except Exception:
                     continue
@@ -514,13 +547,26 @@ async def _generate_clip_on_open_page(
                         download = await dl_info.value
                         await download.save_as(str(output_video_path))
                         if output_video_path.exists() and output_video_path.stat().st_size > 10_000:
-                            logger.info("Downloaded hero.mp4 via Flow 720p menu (%ds)", elapsed)
-                            return output_video_path
+                            file_hash = hashlib.sha1(output_video_path.read_bytes()).hexdigest()
+                            if seen_hashes is not None and file_hash in seen_hashes:
+                                logger.warning("Downloaded duplicate Flow clip via 720p menu (sha1=%s); rejecting.", file_hash[:8])
+                                output_video_path.unlink(missing_ok=True)
+                            else:
+                                if seen_hashes is not None:
+                                    seen_hashes.add(file_hash)
+                                if seen_edit_urls is not None:
+                                    seen_edit_urls.add(page.url)
+                                if seen_thumbs is not None and active_target_src:
+                                    seen_thumbs.add(active_target_src)
+                                logger.info("Downloaded hero.mp4 via Flow 720p menu (%ds)", elapsed)
+                                return output_video_path
                 except Exception as exc:
                     logger.debug("Download menu click did not yield file download: %s", exc)
 
             if active_target_src:
                 existing_video_thumbs.add(active_target_src)
+                if seen_thumbs is not None:
+                    seen_thumbs.add(active_target_src)
                 active_target_src = None
             await click_first(page, GoogleFlowSelectors.AGENT_BACK_BUTTON, timeout_ms=2000)
             await page.wait_for_timeout(800)
@@ -538,6 +584,10 @@ async def _run_flow_once(
     output_video_path: Path,
     work_dir: Path,
     duration_hint: str = "",
+    start_new_chat: bool = False,
+    seen_hashes: Optional[Set[str]] = None,
+    seen_edit_urls: Optional[Set[str]] = None,
+    seen_thumbs: Optional[Set[str]] = None,
 ) -> Path:
     if not settings.google_flow_session_path.exists():
         raise BrowserAutomationError(
@@ -548,7 +598,10 @@ async def _run_flow_once(
         settings.google_flow_session_path, accept_downloads=True
     ) as (_, _, context, page):
         selected_model = await _prepare_flow_page(
-            page, work_dir, use_image_mode=(hero_image_path is not None)
+            page,
+            work_dir,
+            use_image_mode=(hero_image_path is not None),
+            start_new_chat=start_new_chat,
         )
         return await _generate_clip_on_open_page(
             context,
@@ -559,6 +612,9 @@ async def _run_flow_once(
             work_dir,
             selected_model,
             duration_hint=duration_hint,
+            seen_hashes=seen_hashes,
+            seen_edit_urls=seen_edit_urls,
+            seen_thumbs=seen_thumbs,
         )
 
 
@@ -620,12 +676,17 @@ async def generate_story_clips(
     prompts = scene_prompts[:limit]
     clips: List[Path] = []
     last_error: Optional[Exception] = None
+    seen_hashes: Set[str] = set()
+    seen_edit_urls: Set[str] = set()
+    seen_thumbs: Set[str] = set()
 
     try:
         async with open_stealth_context(
             settings.google_flow_session_path, accept_downloads=True
         ) as (_, _, context, page):
-            selected_model = await _prepare_flow_page(page, work_dir, use_image_mode=False)
+            selected_model = await _prepare_flow_page(
+                page, work_dir, use_image_mode=False, start_new_chat=True
+            )
 
             for idx, raw_prompt in enumerate(prompts, start=1):
                 out_path = work_dir / f"scene_{idx}.mp4"
@@ -641,6 +702,9 @@ async def generate_story_clips(
                         work_dir,
                         selected_model,
                         duration_hint="12-second ",
+                        seen_hashes=seen_hashes,
+                        seen_edit_urls=seen_edit_urls,
+                        seen_thumbs=seen_thumbs,
                     )
                     clips.append(out_path)
                     if idx < len(prompts):
@@ -665,7 +729,15 @@ async def generate_story_clips(
             try:
                 logger.info("Flow story scene %d/%d (fallback attempt %d/2)", idx, len(prompts), attempt)
                 await _run_flow_once(
-                    None, scene_prompt, out_path, work_dir, duration_hint="12-second "
+                    None,
+                    scene_prompt,
+                    out_path,
+                    work_dir,
+                    duration_hint="12-second ",
+                    start_new_chat=True,
+                    seen_hashes=seen_hashes,
+                    seen_edit_urls=seen_edit_urls,
+                    seen_thumbs=seen_thumbs,
                 )
                 clips.append(out_path)
                 clip_ok = True

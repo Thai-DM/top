@@ -369,31 +369,64 @@ def _apply_holo_2d_style(scenes: List[str]) -> List[str]:
 
 
 def _build_scene_prompts_for_text(text: str, character_bible: str) -> List[str]:
-    """Generate 6 chronological Holo-style 2D cartoon horror scenes matching all 6 beats."""
+    """Generate 6 distinct topic-matched Holo 2D cartoon scenes with varied angles & lighting."""
     lower = text.lower()
-    if any(k in lower for k in ("tàu", "thuyền", "biển", "đại dương", "hải", "cảng")):
-        setting_1 = "a quiet misty wooden fishing pier beside dark ocean waves at twilight"
-        setting_2 = "thick ocean fog rolling across the dark wooden dock where a shadowy ship drifts"
-    elif any(k in lower for k in ("làng", "thôn", "rừng", "cây", "đồi", "miếu", "chùa", "mộ", "cổng")):
-        setting_1 = "a quiet Vietnamese rural dirt lane beside an old bamboo gate and tile-roof house at twilight"
-        setting_2 = "a dim misty backyard beneath dark village trees"
-    elif any(k in lower for k in ("nhà", "biệt thự", "phòng", "gác", "cửa", "gương", "tầng", "giường")):
-        setting_1 = "a dim Vietnamese wooden-framed room with barred window looking out to the street"
-        setting_2 = "a shadowy indoor room beside a wooden bed and antique wardrobe"
-    else:
-        setting_1 = "a narrow quiet Vietnamese neighborhood alley with weathered concrete walls at dusk"
-        setting_2 = "a dark deserted street corner under a faint flickering light"
-
-    return _apply_holo_2d_style(
-        [
-            f"Beat 1 Opening: {character_bible}. The round-headed 2D cartoon protagonist stands in {setting_1} listening to an elder warning at dusk, clean black ink outlines, 9:16 vertical",
-            f"Beat 2 Sign: Close 2D cartoon shot as dusk turns to dark night and the protagonist notices an eerie subtle clue near {setting_2}, clean flat comic shading, 9:16 vertical",
-            f"Beat 3 Action: Late at night, the curious wide-eyed 2D cartoon protagonist tiptoes toward the wooden door or window peering outside into darkness, 9:16 vertical",
-            f"Beat 4 Encounter: Startled 2D cartoon medium shot as the shadowy mysterious figure suddenly appears close behind the window bars or gate staring right back, 9:16 vertical",
-            f"Beat 5 Climax: Close 2D cartoon horror shot of the eerie shadowed figure whispering coldly while the trembling protagonist covers their ears stepping backward, 9:16 vertical",
-            f"Beat 6 Ending: Quiet morning or closed-door 2D cartoon epilogue showing the protagonist sealing the wooden gate or room with a lingering shadowy trace outside, 9:16 vertical",
+    if any(k in lower for k in ("ánh sáng", "bóng sáng", "quả cầu", "đèn ma", "lửa", "gurdon", "naga", "marfa", "đường ray")):
+        raw_scenes = [
+            f"Wide dusk establishing shot: {character_bible}. A 2D cartoon traveler walks along overgrown wooden railroad tracks inside a misty pine forest, amber sunset light, 9:16 vertical",
+            "Close shot of the protagonist stopping along the steel rails at night as a bright glowing cyan-and-orange ghostly orb rises silently above the tracks, 9:16 vertical",
+            "Over-the-shoulder 2D cartoon shot as the protagonist shines a dim flashlight chasing the hovering luminous sphere deeper down the foggy railway line, 9:16 vertical",
+            "Dramatic low-angle 2D cartoon shot of the glowing orb splitting into swirling blue light streaks reflecting wide-eyed on the protagonist face, 9:16 vertical",
+            "Extreme close-up reaction of the terrified protagonist shielding their eyes as the blinding ghostly lantern hovers inches away in pitch dark woods, 9:16 vertical",
+            "Pale misty dawn wide epilogue showing empty silent train rails with faint scorched gravel marks as the shaken traveler walks back toward town, 9:16 vertical",
         ]
-    )
+    elif any(k in lower for k in ("tàu", "thuyền", "biển", "đại dương", "hải", "cảng", "sông", "hồ")):
+        raw_scenes = [
+            f"Wide twilight shot: {character_bible}. A 2D cartoon night watchman stands on a creaking wooden pier beside dark ocean waves holding an oil lantern, 9:16 vertical",
+            "Medium 2D cartoon shot of thick blue sea fog rolling over the calm black water as distant tattered sails emerge silently without lights, 9:16 vertical",
+            "Over-the-shoulder shot from the dock as an old battered ghostly wooden ship glides silently past the wooden pilings in midnight mist, 9:16 vertical",
+            "Low-angle 2D cartoon horror shot showing a silent shadowed sailor figure standing motionless on the ship bow staring down at the pier, 9:16 vertical",
+            "Close reaction shot of the panicked watchman stumbling backward dropping his lantern onto wet planks as cold ocean spray sweeps the pier, 9:16 vertical",
+            "Soft misty morning wide shot of the empty sunny fishing harbor with only a soaked old sea rope hanging mysteriously around the wooden mooring post, 9:16 vertical",
+        ]
+    elif any(k in lower for k in ("đường hầm", "làng", "inunaki", "hang", "núi", "rừng", "miếu", "chùa")):
+        raw_scenes = [
+            f"Wide twilight shot: {character_bible}. Two 2D cartoon youths stop before a dark concrete mountain tunnel blocked by a rusted warning sign in mist, 9:16 vertical",
+            "POV flashlight 2D cartoon shot stepping past overgrown weeds inside the damp echoing tunnel lined with faded graffiti and dripping water, 9:16 vertical",
+            "Wide shot emerging into an abandoned mist-choked village of leaning wooden huts with dark empty doorways, eerie blue moonlight, 9:16 vertical",
+            "Startled medium 2D cartoon shot as pale shadowy figures in ragged vintage village clothes suddenly peek silently from a broken wooden doorway, 9:16 vertical",
+            "Dynamic running shot back through the dark narrow tunnel while faint echoing shadows chase right behind the trembling characters, 9:16 vertical",
+            "Dawn wide epilogue outside the tunnel entrance showing the trembling survivor slamming their car door and speeding away from the fog, 9:16 vertical",
+        ]
+    elif any(k in lower for k in ("gương", "búp bê", "ảnh", "tranh", "tượng", "hứa thị")):
+        raw_scenes = [
+            f"Warm twilight room shot: {character_bible}. A 2D cartoon protagonist sets luggage down inside an old wooden room beside an ornate antique mirror and cabinet, 9:16 vertical",
+            "Close 2D cartoon detail shot at midnight showing dust settling on the antique wooden frame as the glass mirror turns strangely cold and foggy, 9:16 vertical",
+            "Over-the-shoulder shot as the protagonist stares into the mirror and freezes seeing their own reflection move independently in dim candlelight, 9:16 vertical",
+            "Creepy close-up inside the mirror frame showing a pale shadowy woman in vintage dress standing right behind the reflection shoulder, 9:16 vertical",
+            "Terrified 2D cartoon reaction as lights flicker off and the protagonist grabs a bedside charm stepping back from the glowing glass, 9:16 vertical",
+            "Bright morning wide shot of the locked old room empty again with white cloth draped tightly over the antique mirror, 9:16 vertical",
+        ]
+    elif any(k in lower for k in ("bệnh viện", "trường", "thang máy", "chung cư", "khách sạn")):
+        raw_scenes = [
+            f"Wide dusk establishing shot: {character_bible}. A 2D cartoon worker enters a quiet dim concrete building lobby with flickering green ceiling lights, 9:16 vertical",
+            "Medium 2D cartoon shot inside a dusty stairwell/elevator as floor numbers glitch strangely on the glowing red wall indicator, 9:16 vertical",
+            "Long eerie hallway POV showing crooked hospital beds or old school desks stretching into pitch darkness under one swinging bulb, 9:16 vertical",
+            "Startled medium shot as a pale shadowed figure in faded white uniform steps slowly out from a side doorway down the hall, 9:16 vertical",
+            "Close reaction shot of the sweating protagonist sprinting down the echoing concrete stairs as footsteps gain right behind them, 9:16 vertical",
+            "Morning sunlight outside the locked rusted building gate as the shaken protagonist vows never to step back inside alone, 9:16 vertical",
+        ]
+    else:
+        raw_scenes = [
+            f"Wide twilight folk shot: {character_bible}. A 2D cartoon villager sits beside a dim countryside bamboo porch listening to an elder warning in amber dusk, 9:16 vertical",
+            "Close night detail shot of swaying banana leaves and red incense smoke drifting outside a quiet rural courtyard under cold moonlight, 9:16 vertical",
+            "Medium 2D cartoon shot of the wide-eyed protagonist sneaking out into the misty garden holding a flickering oil lamp, 9:16 vertical",
+            "Dramatic encounter shot as an eerie 2D cartoon spirit silhouette with glowing eyes hovers silently among dark shadows ahead, 9:16 vertical",
+            "Close terrified face shot in cold cyan light as the spirit whispers inches away while wind blows out the oil lamp, 9:16 vertical",
+            "Quiet sunlit morning epilogue showing the protagonist lighting protective incense at the village gate in calm silence, 9:16 vertical",
+        ]
+
+    return _apply_holo_2d_style(raw_scenes)
 
 
 def _fetch_wiki_story_material(
@@ -498,42 +531,66 @@ def _fetch_wiki_story_material(
 def _build_web_story_plan(
     title: str, summary: str, genre: str, used_slugs: Set[str]
 ) -> StoryPlan:
-    """Turn researched legend context into a character-driven 4-act @hlkinhdi story."""
+    """Turn researched legend context into a topic-matched 6-beat Holo story."""
     slug = _slugify(title)
     if slug in used_slugs:
         slug = f"{slug}-v{len(used_slugs) + 1}"
 
-    lead_desc = "a round-headed 2D cartoon Vietnamese youth with dark eye circles in simple muted dark clothes"
-    entity_desc = (
-        "a shadowy 2D cartoon ghostly woman in tattered white robe with long black hair covering her eyes"
-        if any(k in (title + summary).lower() for k in ("nữ", "cô gái", "phụ nữ", "yūrei", "onry", "kuchisake", "ma nữ"))
-        else "a shadowy 2D cartoon figure wearing a conical hat with eyes hidden in dark shadow"
-    )
+    lead_desc = "a round-headed 2D cartoon Vietnamese traveler with dark eye circles in a muted dark jacket"
     lower_ctx = f"{title} {summary}".lower()
-    if any(k in lower_ctx for k in ("tàu", "thuyền", "biển", "đại dương", "hải", "cảng")):
-        setting_intro = "Đêm hôm ấy đi gác ở bến cá vắng ngoài cửa biển, gió thổi lồng lộng mà mặt nước bỗng phẳng lặng đen kịt như mực."
-        entity_spot = "giữa màn sương dày ngoài khơi có bóng một con tàu cũ rách nát trôi lặng lẽ không bật đèn, trên boong là một bóng người đứng quay lưng bất động"
-        ending_note = "Sáng hôm sau kiểm tra quanh cầu cảng chẳng thấy dấu vết con tàu nào, chỉ còn sợi dây thừng ướt sũng mùi rong biển vắt ngang cột gỗ. Từ hôm đó trở đi, cứ đêm có sương mù dày đặc là ngư dân quê tôi lại neo thuyền nghỉ sớm."
+
+    # Extract 2 clean real sentences from the discovered article so each story keeps its genuine facts
+    sents = [s.strip() for s in re.split(r"(?<=[.!?])\s+", summary) if len(s.strip().split()) >= 5]
+    fact_block = " ".join(sents[:2]) if sents else summary
+    if len(fact_block.split()) > 65:
+        fact_block = " ".join(fact_block.split()[:62]).rstrip(",;") + "."
+
+    if any(k in lower_ctx for k in ("ánh sáng", "bóng sáng", "quả cầu", "đèn ma", "lửa", "gurdon", "naga", "marfa", "đường ray")):
+        entity_desc = "a floating eerie blue-and-orange glowing orb hovering above dark misty railroad tracks"
+        narrative = (
+            f"Đêm hôm ấy tôi và hai người bạn rủ nhau đi dọc tuyến đường sắt bỏ hoang giữa rừng thông để tận mắt kiểm chứng hiện tượng ấy. "
+            f"Hơn một giờ sáng, sương mù phủ kín thanh tà vẹt thì một đốm sáng xanh cam bất ngờ trôi lơ lửng ngay phía trước mặt chúng tôi chừng hai chục mét. "
+            f"Mỗi lần chúng tôi bước tới gần, quầng sáng lại lùi ra xa rồi tách làm đôi lượn quanh tán cây khiến đèn pin trên tay tắt phụt. "
+            f"Đến khi ánh sáng lạnh lẽo ấy bay sát qua vai kèm tiếng gió rít buốt tai, cả nhóm bỏ chạy một mạch ra đầu đường lớn mà không dám ngoái đầu lại. "
+            f"Sáng hôm sau quay lại kiểm tra đường ray, quanh đoạn chúng tôi đứng đêm qua chỉ còn lại vài vết cháy sém mờ trên đá dăm rồi im bặt hoàn toàn."
+        )
+    elif any(k in lower_ctx for k in ("tàu", "thuyền", "biển", "đại dương", "hải", "cảng", "sông", "hồ")):
         entity_desc = "a shadowy 2D cartoon phantom sailor silhouette standing on a misty wooden deck"
+        narrative = (
+            f"Đêm hôm ấy trực gác một mình ở cầu cảng vắng ngoài cửa biển, gió thổi lồng lộng mà mặt nước bỗng phẳng lặng đen kịt như mực. "
+            f"Giữa màn sương dày đặc ngoài khơi, bóng một con tàu gỗ cũ rách nát từ từ trôi sát bến mà không hề bật đèn hay phát ra tiếng máy. "
+            f"Trên mũi tàu có một bóng người mặc áo thủy thủ sẫm màu đứng quay lưng bất động, rồi chậm rãi quay mặt về phía đèn bão trên tay tôi. "
+            f"Tôi hoảng hồn lùi phắt vào trong trạm gác đóng chặt cửa gỗ thì nghe tiếng gõ nặng nề vang lên ba nhịp ngoài hiên rồi im bặt. "
+            f"Sáng hôm sau kiểm tra quanh cầu cảng chẳng thấy dấu vết con tàu nào, chỉ còn sợi dây thừng ướt sũng mùi rong biển vắt ngang cột gỗ khiến ngư dân từ đó luôn neo thuyền sớm."
+        )
+    elif any(k in lower_ctx for k in ("đường hầm", "làng", "inunaki", "hang", "núi", "rừng")):
+        entity_desc = "pale shadowy 2D cartoon villagers peeking silently from dark doorways inside thick mountain fog"
+        narrative = (
+            f"Cuối tuần trước tôi cùng cậu bạn chạy xe men theo con đường đèo cũ để tìm lối vào vùng đất bị bỏ hoang trong lời đồn. "
+            f"Vừa đi qua tấm biển cảnh báo rỉ sét trước cửa đường hầm tối om, đồng hồ điện thoại của cả hai đứa bỗng đứng im phăng phắc. "
+            f"Phía bên kia sườn núi hiện ra vài nếp nhà gỗ xiêu vẹo chìm trong sương mù, nhưng kỳ lạ là bên trong khung cửa tối vẫn có vài bóng người đứng bất động nhìn chằm chằm ra lối đi. "
+            f"Chúng tôi vừa quay đầu xe định phóng đi thì từ trong đường hầm vang lên tiếng bước chân chạy dồn dập đuổi sát phía sau lưng. "
+            f"Phải đến khi thoát hẳn ra quốc lộ có ánh đèn đường buổi sớm, cả hai mới thở phào và lập tức xóa sạch định vị dẫn tới nơi đó."
+        )
     else:
-        setting_intro = "Hôm đó trời oi bức lạ thường, cả nhà ngủ say hết chỉ còn mình tôi trằn trọc rồi lén bước tới sát khung cửa sổ gỗ nhìn qua khe hở."
-        entity_spot = "ngay trước cổng nhà có một bóng người mặc áo sẫm đứng quay lưng bất động"
-        ending_note = "Chiều hôm ấy lúc cả nhà chạy ra kiểm tra, ngoài cổng chẳng còn ai, chỉ sót lại một sợi chỉ đỏ vắt ngang thanh tre mà trước giờ chưa từng có. Từ ngày đó trở đi, cứ đến giờ ngọ hay nửa đêm là nhà tôi lại khóa chặt cửa."
+        entity_desc = (
+            "a shadowy 2D cartoon ghostly woman in tattered white robe with long black hair covering her eyes"
+            if any(k in lower_ctx for k in ("nữ", "cô gái", "phụ nữ", "yūrei", "onry", "kuchisake", "hứa thị", "ma nữ"))
+            else "an eerie 2D cartoon shadowed figure standing silently inside dim blue mist"
+        )
+        narrative = (
+            f"Đêm ấy đi ngang con hẻm vắng sau mười hai giờ, tôi bỗng thấy ngọn đèn đường phía trước nhấp nháy liên hồi rồi tắt ngấm. "
+            f"Giữa làn sương lạnh toát, một bóng hình mặc đồ trắng mờ ảo đứng quay lưng lại ngay góc rẽ khiến bước chân tôi khựng cứng. "
+            f"Khi tôi vừa định lùi bước, bóng người ấy từ từ ngoái cổ lại với ánh mắt vô hồn và thì thầm hỏi đúng một câu rợn gáy ngay sát bên tai. "
+            f"Tôi nín thở chạy thẳng một mạch về tới nhà khóa chặt hai lớp cửa gỗ, lắng nghe tiếng gió rít bên ngoài suốt cả đêm không dám chợp mắt. "
+            f"Sáng hôm sau đi qua đúng chỗ ấy dưới nắng sớm, mọi thứ lại bình thường như chưa từng có chuyện gì xảy ra, chỉ còn lại cảm giác ớn lạnh mỗi lần đi về muộn."
+        )
 
     character_bible = f"{lead_desc}, and {entity_desc}"
-
-    first_sent = re.split(r"(?<=[.!?])\s+", summary)[0].strip()
-    if len(first_sent.split()) > 34:
-        first_sent = " ".join(first_sent.split()[:32]).rstrip(",;") + "."
-
     voice_script = (
-        f"Hồi nhỏ tôi chưa bao giờ tin lời người lớn dặn về {title}, cho đến cái đêm mùa hè năm tôi lên mười lăm. "
-        f"Người trong vùng vẫn truyền tai nhau rằng, {first_sent[0].lower() + first_sent[1:] if len(first_sent) > 1 else first_sent} "
-        f"Ông tôi luôn nhắc hễ gặp sương mù dày lúc nửa đêm thì phải ở yên trong nhà, tuyệt đối không được tò mò bước ra nhìn. "
-        f"{setting_intro} "
-        f"Không khí xung quanh bỗng lạnh buốt lạ thường, và {entity_spot}. "
-        f"Tôi vừa lùi lại định trốn thì nghe rõ tiếng thì thầm lạnh ngắt vang lên sát bên tai: Đừng giả vờ không thấy nữa, tôi biết em đang nhìn. "
-        f"{ending_note}"
+        f"Bạn đã từng nghe câu chuyện rùng rợn xoay quanh {title} chưa? "
+        f"Theo những lời kể truyền tai từ lâu, {fact_block[0].lower() + fact_block[1:] if len(fact_block) > 1 else fact_block} "
+        f"{narrative}"
     )
 
     tags = "#kechuyenkinhdi #truyenthuyetdothi #tamlinh #chuyenma #xuhuong"
@@ -612,27 +669,12 @@ def _pick_offline_story(topic_hint: str, used_slugs: Set[str]) -> StoryPlan:
         if matched:
             chosen = random.choice(matched)
         else:
-            # Build a custom character-driven horror variation tailored around the user's requested topic
-            custom_slug = _slugify(f"custom-{topic_hint}-{random.randint(100, 999)}")
-            char_bible = "Minh, a 25-year-old Vietnamese man in a dark hoodie with a flashlight, and a pale shadowy ghostly figure in white attire"
-            script = (
-                f"Hồi năm nhất đại học, tôi từng nghe cả xóm trọ nhắc đến lời đồn xoay quanh {topic_hint} nhưng vẫn nửa tin nửa ngờ. "
-                f"Ông chủ nhà trọ dặn kỹ sau mười hai giờ đêm, dù nghe bất cứ âm thanh gì liên quan đến {topic_hint} ngoài hành lang cũng tuyệt đối không được hé cửa. "
-                f"Đêm hôm ấy đi làm thêm về muộn lúc hơn một giờ, tôi vừa tra chìa khóa vào ổ thì đèn hành lang bỗng chớp tắt liên hồi rồi tắt hẳn. "
-                f"Giữa bóng tối đặc quánh, tôi nghe thấy tiếng bước chân lẹp xẹp tiến lại gần kèm cảm giác lành lạnh sau gáy. "
-                f"Tôi run tay soi đèn điện thoại ra góc tối và chết đứng khi thấy một bóng người áo trắng đứng im quay lưng lại ngay sát cạnh cửa phòng. "
-                f"Khi tôi vội đóng sập cửa cài then, bóng người kia chậm rãi áp sát khe gỗ thì thầm đúng tên tôi trong tiếng gió rít. "
-                f"Sáng hôm sau dọn đồ trả phòng, tôi quay đầu nhìn lại thì thấy cánh cửa cũ đã khóa kín từ bao giờ, và đến tận bây giờ tôi vẫn không dám nhắc lại cái tên {topic_hint} sau nửa đêm."
-            )
-            caption = f"Bí ẩn về {topic_hint[:55]} - #kechuyenkinhdi #tamlinh #chuyenma #truyenngan #xuhuong"
-            return StoryPlan(
-                story_slug=custom_slug,
-                title=f"Bí ẩn {topic_hint[:70]}",
-                genre=settings.story_genre,
-                voice_script=script,
-                character_bible=char_bible,
-                scene_prompts=_build_scene_prompts_for_text(topic_hint, char_bible),
-                tiktok_caption=caption[:149],
+            # Build a topic-matched 6-beat narrative using the same domain builders
+            return _build_web_story_plan(
+                topic_hint,
+                f"Người ta vẫn kể nhau nghe về hiện tượng bí ẩn mang tên {topic_hint}.",
+                settings.story_genre,
+                used_slugs,
             )
     else:
         if not candidates:
@@ -669,23 +711,42 @@ def _pick_offline_story(topic_hint: str, used_slugs: Set[str]) -> StoryPlan:
 async def generate_story_plan(topic_hint: str = "") -> StoryPlan:
     """Create a fresh horror storytelling plan avoiding previously published stories."""
     used_slugs = await get_used_story_slugs()
+
+    if settings.gemini_api_key:
+        web_material = await asyncio.to_thread(
+            _fetch_wiki_story_material, topic_hint, used_slugs
+        )
+        if web_material:
+            logger.info("Auto-discovered web horror topic: '%s'", web_material[0])
+        logger.info("Generating original horror story via Gemini 2.5 Flash (topic='%s')", topic_hint)
+        try:
+            return await asyncio.to_thread(
+                _generate_gemini_story_sync, topic_hint, used_slugs, web_material
+            )
+        except Exception as exc:
+            logger.warning("Gemini story generation failed (%s); falling back to story bank.", exc)
+
+    # Zero-key mode:
+    # 1) When no specific topic is requested, serve unique hand-crafted 6-scene stories FIRST
+    #    before searching Wikipedia so every video has distinct characters, settings & plot.
+    if not topic_hint:
+        unused_curated = [s for s in _CURATED_STORIES if s["slug"] not in used_slugs]
+        if unused_curated:
+            plan = _pick_offline_story("", used_slugs)
+            logger.info(
+                "Story plan ready (curated): slug='%s', title='%s', words=%d, scenes=%d",
+                plan.story_slug,
+                plan.title,
+                len(plan.voice_script.split()),
+                len(plan.scene_prompts),
+            )
+            return plan
+
     web_material = await asyncio.to_thread(
         _fetch_wiki_story_material, topic_hint, used_slugs
     )
     if web_material:
         logger.info("Auto-discovered web horror topic: '%s'", web_material[0])
-
-    if settings.gemini_api_key:
-        logger.info("Generating original horror story via Gemini 2.5 Flash (topic='%s')", topic_hint)
-        try:
-            plan = await asyncio.to_thread(
-                _generate_gemini_story_sync, topic_hint, used_slugs, web_material
-            )
-            return plan
-        except Exception as exc:
-            logger.warning("Gemini story generation failed (%s); falling back to web/curated story bank.", exc)
-
-    if web_material:
         plan = _build_web_story_plan(
             web_material[0], web_material[1], web_material[2], used_slugs
         )

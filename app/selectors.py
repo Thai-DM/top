@@ -177,6 +177,14 @@ class GoogleFlowSelectors:
     ]
 
     # Prompt & Generate
+    NEW_CHAT_BUTTON = [
+        "button[aria-label*='Cuộc trò chuyện mới']",
+        "button[aria-label*='Phiên mới']",
+        "button[aria-label*='New chat']",
+        "button[aria-label*='New session']",
+        "button:has-text('add_comment')",
+        "button:has-text('edit_square')",
+    ]
     PROMPT_INPUT = [
         "div[role='textbox'][aria-label*='Bạn muốn tạo gì']",
         "div[contenteditable='true'][role='textbox']",
