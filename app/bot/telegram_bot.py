@@ -151,11 +151,11 @@ def create_bot_and_dispatcher(worker: PipelineWorker) -> tuple[Bot, Dispatcher]:
             "*Gõ số (hoặc bấm nút bên dưới):*\n"
             "• `1` _(hoặc `1 <chủ đề>`)_ — 👻 Tạo ngay video Kể truyện kinh dị\n"
             "• `2` — 🛍 Tạo ngay video Affiliate (quét sàn)\n"
-            "• `3` — 👻 Đặt lịch 09:00 & 19:00 chạy *STORY*\n"
-            "• `4` — 🛍 Đặt lịch 09:00 & 19:00 chạy *AFFILIATE*\n"
+            "• `3` — 👻 Đặt lịch tự động chạy *STORY*\n"
+            "• `4` — 🛍 Đặt lịch tự động chạy *AFFILIATE*\n"
             "• `5` — 📊 Xem trạng thái & số video hôm nay\n"
             "• `0` hoặc `menu` — 📋 Hiện lại bảng này\n\n"
-            "*Lệnh nâng cao:* `/story`, `/scan`, `/mode`, `/pause`, `/resume`, "
+            "*Lệnh nâng cao:* `/story`, `/scan`, `/limit <số>`, `/mode`, `/pause`, `/resume`, "
             "`/update_flow`, `/update_tiktok`\n"
             "📌 *Affiliate thủ công:* Gửi trực tiếp **link sản phẩm** hoặc **album 2–5 ảnh**."
         )
@@ -269,6 +269,27 @@ def create_bot_and_dispatcher(worker: PipelineWorker) -> tuple[Bot, Dispatcher]:
         await save_runtime_setting("publish_mode", new_mode.value)
         await message.answer(
             f"✅ Đã chuyển chế độ đăng sang `{new_mode.value}`.",
+            parse_mode="Markdown",
+        )
+
+    @router.message(Command("limit"))
+    async def cmd_limit(message: Message, command: CommandObject) -> None:
+        arg = (command.args or "").strip()
+        try:
+            new_limit = int(arg)
+            if not (1 <= new_limit <= 20):
+                raise ValueError
+        except ValueError:
+            await message.answer(
+                f"⚠️ Dùng: `/limit <1-20>` (hiện tại: `{settings.max_posts_per_day}` video/ngày).",
+                parse_mode="Markdown",
+            )
+            return
+
+        settings.max_posts_per_day = new_limit
+        await save_runtime_setting("max_posts_per_day", str(new_limit))
+        await message.answer(
+            f"✅ Đã cập nhật giới hạn đăng thành `{new_limit}` video/ngày.",
             parse_mode="Markdown",
         )
 

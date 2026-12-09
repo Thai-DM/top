@@ -128,13 +128,13 @@ class Settings:
         default_factory=lambda: _parse_bool(os.getenv("AUTO_SCAN_ENABLED"), True)
     )
     auto_scan_hours: List[int] = field(
-        default_factory=lambda: _parse_hours(os.getenv("AUTO_SCAN_HOURS"), "9,19")
+        default_factory=lambda: _parse_hours(os.getenv("AUTO_SCAN_HOURS"), "8,11,14,17,20,22")
     )
     target_category: str = field(
         default_factory=lambda: os.getenv("TARGET_CATEGORY", "Gia dụng").strip()
     )
     max_posts_per_day: int = field(
-        default_factory=lambda: max(1, _parse_int(os.getenv("MAX_POSTS_PER_DAY"), 2))
+        default_factory=lambda: max(1, _parse_int(os.getenv("MAX_POSTS_PER_DAY"), 6))
     )
     publish_mode: PublishMode = field(
         default_factory=lambda: _parse_publish_mode(os.getenv("PUBLISH_MODE"))

@@ -109,6 +109,11 @@ async def load_runtime_overrides() -> None:
                 settings.content_mode = ContentMode(value)
             except ValueError:
                 pass
+        elif key == "max_posts_per_day":
+            try:
+                settings.max_posts_per_day = max(1, min(20, int(value)))
+            except ValueError:
+                pass
 
 
 async def save_runtime_setting(key: str, value: str) -> None:
