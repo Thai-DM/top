@@ -111,26 +111,39 @@ async def generate_voice_and_srt(
     voice_path = work_dir / "voice.mp3"
     srt_path = work_dir / "subtitles.srt"
 
-    communicate = edge_tts.Communicate(
-        text=voice_script.strip(),
-        voice=voice,
-        rate=rate,
-        pitch=pitch,
-        boundary="WordBoundary",
-    )
-
     events: List[Tuple[float, float, str]] = []
-    with voice_path.open("wb") as audio_file:
-        async for chunk in communicate.stream():
-            chunk_type = chunk.get("type")
-            if chunk_type == "audio":
-                audio_file.write(chunk["data"])
-            elif chunk_type in ("WordBoundary", "SentenceBoundary"):
-                offset_sec = float(chunk.get("offset", 0)) / 10_000_000.0
-                dur_sec = float(chunk.get("duration", 0)) / 10_000_000.0
-                text = str(chunk.get("text", "")).strip()
-                if text:
-                    events.append((offset_sec, offset_sec + dur_sec, text))
+    last_exc: Exception | None = None
+    for attempt in range(1, 4):
+        events = []
+        try:
+            communicate = edge_tts.Communicate(
+                text=voice_script.strip(),
+                voice=voice,
+                rate=rate,
+                pitch=pitch,
+                boundary="WordBoundary",
+            )
+            with voice_path.open("wb") as audio_file:
+                async for chunk in communicate.stream():
+                    chunk_type = chunk.get("type")
+                    if chunk_type == "audio":
+                        audio_file.write(chunk["data"])
+                    elif chunk_type in ("WordBoundary", "SentenceBoundary"):
+                        offset_sec = float(chunk.get("offset", 0)) / 10_000_000.0
+                        dur_sec = float(chunk.get("duration", 0)) / 10_000_000.0
+                        text = str(chunk.get("text", "")).strip()
+                        if text:
+                            events.append((offset_sec, offset_sec + dur_sec, text))
+            if voice_path.exists() and voice_path.stat().st_size > 0:
+                last_exc = None
+                break
+        except Exception as exc:
+            last_exc = exc
+            logger.warning("Edge-TTS attempt %d/3 failed (%s); retrying...", attempt, exc)
+            await asyncio.sleep(2 * attempt)
+
+    if last_exc is not None:
+        raise last_exc
 
     audio_duration = await asyncio.to_thread(_probe_duration, voice_path)
     srt_content = _build_srt_from_events(events, voice_script, audio_duration)
@@ -316,23 +329,24 @@ def _render_story_video_sync(
 
     target_dur = max(4.0, audio_duration + 0.4)
     clip_durations = [max(2.0, _probe_duration(p)) for p in clip_paths]
-    slow_factor = 1.12  # Slight slow-motion for eerie cinematic tension
+    slow_factor = 1.15  # Slight slow-motion for eerie cinematic tension
 
-    # Repeat clips cyclically until total visual duration covers narration
-    scheduled_clips: List[Path] = []
-    accumulated = 0.0
-    idx = 0
-    while accumulated < target_dur and idx < 20:
-        clip_idx = idx % len(clip_paths)
-        scheduled_clips.append(clip_paths[clip_idx])
-        accumulated += clip_durations[clip_idx] * slow_factor
-        idx += 1
+    # Chronological story-beat scheduling:
+    # Keep Scene 1 at the start, Scene 2 in the middle, Scene 3 at the climax (never shuffle out of story order)
+    per_scene_target = target_dur / len(clip_paths)
+    scheduled_entries: List[Tuple[Path, bool]] = []
+    for clip_path, raw_dur in zip(clip_paths, clip_durations):
+        seg_dur = raw_dur * slow_factor
+        repeats = max(1, int(-(-per_scene_target // seg_dur)))  # ceil division
+        repeats = min(repeats, 4)
+        for rep_idx in range(repeats):
+            scheduled_entries.append((clip_path, rep_idx % 2 == 1))
 
     cmd: List[str] = ["ffmpeg", "-y"]
-    for clip in scheduled_clips:
+    for clip, _ in scheduled_entries:
         cmd.extend(["-i", str(clip)])
 
-    voice_idx = len(scheduled_clips)
+    voice_idx = len(scheduled_entries)
     cmd.extend(["-i", str(voice_path)])
 
     bgm_idx: int | None = None
@@ -342,9 +356,9 @@ def _render_story_video_sync(
 
     filter_parts: List[str] = []
     concat_labels: List[str] = []
-    for i in range(len(scheduled_clips)):
-        # Subtle alternation: slight horizontal flip on odd repeats so loops feel like new angles
-        flip_filter = ",hflip" if (i // len(clip_paths)) % 2 == 1 else ""
+    for i, (_, flip_repeat) in enumerate(scheduled_entries):
+        # Slight horizontal flip only on repeated extension beats within the same scene
+        flip_filter = ",hflip" if flip_repeat else ""
         filter_parts.append(
             f"[{i}:v]setpts={slow_factor:.2f}*PTS,"
             f"scale={TARGET_WIDTH}:{TARGET_HEIGHT}:force_original_aspect_ratio=increase,"

@@ -277,7 +277,11 @@ class PipelineWorker:
         )
 
         # Step 2: Generate eerie text-to-video scene clips on Google Flow
-        clip_paths = await generate_story_clips(plan.scene_prompts, work_dir)
+        clip_paths = await generate_story_clips(
+            plan.scene_prompts,
+            work_dir,
+            character_bible=plan.character_bible,
+        )
 
         # Step 3: Deep male voice + SRT + dark ambient BGM + FFmpeg vertical assembly
         await update_job(job_id, status="editing_video")

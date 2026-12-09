@@ -38,8 +38,9 @@ async def _run(args: argparse.Namespace) -> int:
     print("=== STORY PLAN ===")
     print(f"Slug   : {plan.story_slug}")
     print(f"Title  : {plan.title}")
-    print(f"Genre  : {plan.genre}")
-    print(f"Caption: {plan.tiktok_caption}")
+    print(f"Genre    : {plan.genre}")
+    print(f"Character: {plan.character_bible or '(auto)'}")
+    print(f"Caption  : {plan.tiktok_caption}")
     print("Prompts:")
     for idx, prompt in enumerate(plan.scene_prompts, start=1):
         print(f"  [{idx}] {prompt}")
@@ -56,8 +57,12 @@ async def _run(args: argparse.Namespace) -> int:
     )
     work_dir.mkdir(parents=True, exist_ok=True)
 
-    logger.info("Step 1/3: Generating scene clips on Google Flow...")
-    clip_paths = await generate_story_clips(plan.scene_prompts, work_dir)
+    logger.info("Step 1/3: Generating continuous story scene clips on Google Flow...")
+    clip_paths = await generate_story_clips(
+        plan.scene_prompts,
+        work_dir,
+        character_bible=plan.character_bible,
+    )
 
     logger.info("Step 2/3: Generating deep horror narration & rendering 1080x1920 video...")
     final_video = await assemble_story_video(clip_paths, plan.voice_script, work_dir)

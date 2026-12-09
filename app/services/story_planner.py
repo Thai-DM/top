@@ -33,14 +33,19 @@ class StoryPlan(BaseModel):
     genre: str = Field(description="Thể loại: Dị bản cổ tích / Truyền thuyết đô thị / Tâm linh.")
     voice_script: str = Field(
         description=(
-            "Kịch bản kể chuyện kinh dị tiếng Việt 110-145 chữ (~40-50s đọc chậm trầm), "
-            "không markdown/emoji, gồm Hook 3s gây tò mò -> Bối cảnh -> Twist rùng rợn -> Câu kết."
+            "Kịch bản kể chuyện kinh dị tiếng Việt 115-155 chữ (~40-50s đọc chậm trầm) có nhân vật cụ thể hành động theo từng cảnh, "
+            "không markdown/emoji, gồm Hook 3s gây tò mò -> Nhân vật gặp biến cố -> Cao trào đối mặt -> Câu kết."
         )
+    )
+    character_bible: str = Field(
+        default="",
+        description=(
+            "Mô tả ngoại hình cố định bằng tiếng Anh (<35 từ) của các nhân vật chính để giữ đồng nhất xuyên suốt các cảnh trên Google Flow."
+        ),
     )
     scene_prompts: List[str] = Field(
         description=(
-            "3-4 English dark cinematic 9:16 visual prompts (<35 words each, eerie fog, moonlight, "
-            "shadowy silhouettes, vintage Vietnamese village or dim apartment, NO explicit gore)."
+            "3-4 English dark cinematic 9:16 visual prompts (<38 words each) showing the characters acting out each story beat, NO explicit gore."
         )
     )
     tiktok_caption: str = Field(
@@ -50,14 +55,12 @@ class StoryPlan(BaseModel):
 
 _STORY_SYSTEM_PROMPT = (
     "Bạn là biên kịch kênh TikTok kể chuyện kinh dị, tâm linh và dị bản cổ tích nổi tiếng (phong cách Holo - Kinh Dị).\n"
-    "Hãy sáng tác 1 câu chuyện ngắn mới hoàn toàn bằng tiếng Việt, hấp dẫn và ám ảnh:\n"
-    "1. voice_script: Dài 115-145 chữ, văn phong kể chuyện đêm khuya chậm rãi, kịch tính. "
-    "3 giây đầu phải có câu Hook kéo người xem ở lại. Giữa truyện đẩy cao trào tâm lý, cuối truyện có Twist lạnh gáy "
-    "và câu kết mời người xem follow nghe phần sau. Không dùng emoji, dấu sao hay ký hiệu markdown.\n"
-    "2. scene_prompts: 4 mô tả cảnh tiếng Anh (<32 từ/cảnh) theo đúng diễn biến truyện, phong cách dark cinematic, "
-    "analog horror, sương mù, ánh trăng, bóng tối, tỷ lệ dọc 9:16. Tuyệt đối không mô tả máu me bạo lực lộ liễu "
-    "để không vi phạm bộ lọc an toàn của Google Flow.\n"
-    "3. tiktok_caption: Dưới 150 ký tự, có 4-5 hashtag như #kechuyenkinhdi #tamlinh #dibancotich #chuyenma #xuhuong."
+    "Hãy sáng tác 1 câu chuyện ngắn có NHÂN VẬT CỤ THỂ trải qua từng diễn biến (KHÔNG viết kiểu bách khoa toàn thư khô khan):\n"
+    "1. voice_script: Dài 115-150 chữ, đặt tên nhân vật (VD: Minh, Lan, Hùng, Nam, Tấm...) và kể lại cảnh nhân vật trực tiếp gặp biến cố, có thoại ngắn hoặc hành động rõ ràng. "
+    "3 giây đầu phải có Hook gây tò mò. Không dùng emoji, dấu sao hay markdown.\n"
+    "2. character_bible: Mô tả ngoại hình cố định của nhân vật chính và thực thể bí ẩn bằng tiếng Anh (<35 từ, VD: 'A 24-year-old Vietnamese man in a dark gray hoodie holding a flashlight, and a tall pale ghostly woman in white traditional dress with long black hair').\n"
+    "3. scene_prompts: 3-4 cảnh tiếng Anh liên tiếp (<38 từ/cảnh) theo đúng trình tự câu chuyện, mỗi cảnh PHẢI có nhân vật đang hành động (Scene 1: nhân vật chính bước vào bối cảnh -> Scene 2: phát hiện dấu hiệu lạ / bóng người xuất hiện -> Scene 3: khoảnh khắc đối mặt rùng rợn -> Scene 4: cái kết ám ảnh). Tuyệt đối không mô tả máu me lộ liễu.\n"
+    "4. tiktok_caption: Dưới 150 ký tự, có 4-5 hashtag như #kechuyenkinhdi #tamlinh #dibancotich #chuyenma #xuhuong."
 )
 
 
@@ -67,6 +70,7 @@ _CURATED_STORIES: List[Dict[str, object]] = [
         "slug": "di-ban-tam-cam-chiec-khung-cui",
         "title": "Dị bản Tấm Cám: Tiếng khung cửi nửa đêm",
         "genre": "Dị bản cổ tích",
+        "character_bible": "A trembling young palace guard in dark traditional tunic holding an oil lamp, and a slender woman in brown rustic tunic with long black hair sitting at an antique wooden loom",
         "script": (
             "Bạn nghĩ Tấm Cám kết thúc bằng hạnh phúc? Dị bản truyền miệng cổ xưa lại kể một cái kết lạnh người hơn nhiều. "
             "Sau ngày Cám biến mất, người hầu trong cung thường nghe tiếng khung cửi kẽo kẹt phát ra từ gian nhà kho khóa kín mỗi canh ba. "
@@ -77,16 +81,17 @@ _CURATED_STORIES: List[Dict[str, object]] = [
             "Theo dõi kênh để nghe tiếp phần dị bản chưa từng được ghi trong sách."
         ),
         "scenes": [
-            "Eerie dark ancient Vietnamese wooden palace corridor at midnight, flickering oil lamp casting long shadows, drifting mist, moody analog horror cinematic, 9:16 vertical",
-            "Shadowy silhouette of a woman in traditional brown tunic beside an old wooden weaving loom in a dim dusty room, cold moonlight through lattice window, dark cinematic, 9:16",
-            "Close up of pale moonlight illuminating translucent white silk threads swaying slowly in dark empty room, eerie unsettling atmosphere, shallow depth of field, 9:16",
-            "Half-open ancient wooden door with eerie warm candle flicker inside darkness, subtle fog creeping across stone floor, suspenseful dark fantasy cinema, 9:16",
+            "A young Vietnamese palace guard in dark tunic holding a flickering oil lamp walking cautiously down a misty ancient wooden corridor at midnight, dark folklore cinema, 9:16 vertical",
+            "Through a half-open wooden door, the guard peeks at a shadowy woman in brown traditional tunic sitting with her back turned weaving white silk at an antique loom in dim candlelight, 9:16 vertical",
+            "Close shot of the woman in brown tunic slowly turning her head over her shoulder toward the camera in moonlight as her dark hair hides her eyes, eerie psychological horror, 9:16 vertical",
+            "The terrified guard stepping backward into dark fog dropping his flickering lantern as the wooden door slowly swings shut, suspenseful dark fantasy, 9:16 vertical",
         ],
     },
     {
         "slug": "truyen-thuyet-ba-tam-thuoc-ngo-vang",
         "title": "Bà Tám Thước ở con hẻm cuối làng",
         "genre": "Truyền thuyết đô thị",
+        "character_bible": "A young Vietnamese man in a dark jacket walking home late at night, and an unnaturally tall slender ghostly woman in a long white dress and wide straw hat hiding her face",
         "script": (
             "Nếu nửa đêm bạn nghe thấy tiếng cười trầm đục vang lên từ trên cao ngang mái nhà, tuyệt đối đừng ngước lên nhìn. "
             "Tương truyền ở những vùng quê hẻo lánh có một bóng hình cao hơn hai mét rưỡi, mặc áo trắng dài lê thê và đội chiếc nón rộng vành che kín mặt. "
@@ -96,16 +101,17 @@ _CURATED_STORIES: List[Dict[str, object]] = [
             "Bình luận con số bạn sợ nhất lúc nửa đêm và theo dõi kênh để nghe phần giải mã."
         ),
         "scenes": [
-            "Dark deserted rural Vietnamese alleyway at night, old moss-covered wall under dim yellow streetlight, thick creeping fog, analog horror atmosphere, 9:16 vertical",
-            "Tall eerie silhouette wearing long white flowing robe and wide hat standing still behind a rustic wooden fence in mist, low angle shot, dark horror cinema, 9:16",
-            "Dimly lit rural bedroom window at midnight with pale moonlight and faint swaying tree shadows outside glass, tense atmospheric horror, 9:16",
-            "Rain-slicked empty village path at midnight with distant flickering lantern disappearing into darkness, moody gothic mist, 9:16",
+            "A young Vietnamese man in a dark jacket walking alone down a misty deserted village alley under dim yellow streetlight at midnight, analog horror atmosphere, 9:16 vertical",
+            "Low angle shot of the man freezing and looking up in shock as an unnaturally tall slender woman in a long white robe and wide hat stands silently behind an old moss wall, 9:16 vertical",
+            "The young man hiding inside his dark bedroom peering nervously through curtained glass while a faint tall white silhouette passes slowly outside in moonlight, 9:16 vertical",
+            "Close shot of the panicked young man staring at the dark bedroom window as three soft shadows fall across the curtains in mist, suspenseful horror, 9:16 vertical",
         ],
     },
     {
         "slug": "thang-may-luc-ba-gio-sang",
         "title": "Tầng không tồn tại lúc 3 giờ sáng",
         "genre": "Truyền thuyết đô thị",
+        "character_bible": "Minh, a tired 25-year-old Vietnamese office worker in a dark coat carrying a backpack, and a pale eerie woman silhouette in a white coat standing in a dark hallway",
         "script": (
             "Ở khu chung cư cũ cuối quận, bảo vệ luôn dán một tờ giấy nhỏ nhắc cư dân không đi thang máy một mình sau hai giờ sáng. "
             "Minh chuyển đến ở tầng chín được ba hôm thì tăng ca về muộn đúng lúc đồng hồ điểm ba giờ kém năm. "
@@ -116,16 +122,17 @@ _CURATED_STORIES: List[Dict[str, object]] = [
             "Follow kênh để nghe tiếp chuyện gì xảy ra khi cửa mở ở tầng chín."
         ),
         "scenes": [
-            "Dimly lit old concrete apartment elevator interior with flickering fluorescent overhead light, eerie green-gray color grading, analog horror cinema, 9:16 vertical",
-            "Elevator metal doors slowly opening onto a pitch-dark endless hallway covered in subtle mist, cold blue ambient glow, suspenseful cinematic, 9:16",
-            "Close up of vintage metallic elevator button panel flickering in darkness with glowing red numbers, unsettling horror mood, 9:16",
-            "Long shadowy apartment corridor at 3am with one distant dying ceiling bulb casting harsh shadows, moody dark thriller film still, 9:16",
+            "Minh, a tired 25-year-old Vietnamese man in a dark coat carrying a backpack, stepping alone into an old flickering apartment elevator at 3am, eerie green tint, 9:16 vertical",
+            "Over-the-shoulder shot of Minh nervously pressing elevator buttons as metal doors slide open onto a pitch-dark misty hallway where a distant pale woman silhouette stands motionless, 9:16 vertical",
+            "Close up of Minh frantically tapping the close-door button with wide frightened eyes while the shadowy figure at the end of the corridor suddenly steps closer, 9:16 vertical",
+            "Elevator doors shutting in dim flickering light as Minh slowly turns around in shock sensing someone standing right behind his shoulder in the dark reflection, 9:16 vertical",
         ],
     },
     {
         "slug": "chiec-guong-doi-dien-giuong-ngu",
         "title": "Chiếc gương cũ ở phòng trọ giá rẻ",
         "genre": "Tâm linh",
+        "character_bible": "Lan, a young Vietnamese woman in pale beige pajamas inside a dim vintage bedroom with an antique wooden mirror",
         "script": (
             "Người xưa luôn kiêng kỵ đặt gương soi thẳng vào giường ngủ, nhưng Lan chỉ cười trừ vì nghĩ đó là mê tín. "
             "Khi thuê được căn phòng trọ rẻ bất ngờ, cô giữ lại luôn chiếc tủ gỗ gắn gương lớn của chủ cũ để tiết kiệm chi phí. "
@@ -135,16 +142,17 @@ _CURATED_STORIES: List[Dict[str, object]] = [
             "Sáng hôm sau dọn đi, Lan mới hay căn phòng này đã bỏ trống suốt hai năm. Nhấn theo dõi để nghe câu chuyện tiếp theo."
         ),
         "scenes": [
-            "Dimly lit vintage small bedroom at 2am, an antique wooden wardrobe with a tall mirror facing the bed, cold moonlight, dark psychological horror, 9:16 vertical",
-            "Moody close up of an antique slightly fogged mirror reflecting an empty dark room in blue midnight shadows, eerie cinematic lighting, 9:16",
-            "Silhouette of a young woman sitting motionless in a dark room lit only by pale streetlamp glow through curtains, tense atmospheric thriller, 9:16",
-            "Old dusty hallway outside a locked wooden apartment door with peeling paint and dim tungsten bulb, mysterious horror mood, 9:16",
+            "Lan, a young Vietnamese woman in beige pajamas, lying asleep in a dimly lit vintage bedroom facing a tall antique wooden wardrobe mirror under cold blue moonlight, 9:16 vertical",
+            "Lan waking up startled at 2am looking toward the antique mirror, where her own reflection is already sitting upright staring back while she still lies under the blanket, 9:16 vertical",
+            "Close shot of the ghostly reflection inside the antique mirror slowly tilting its head and raising one finger to its lips in silence, eerie psychological horror, 9:16 vertical",
+            "Lan hurrying out into a dim dusty apartment hallway with her suitcase at dawn glancing back at the locked wooden door in fear, moody thriller, 9:16 vertical",
         ],
     },
     {
         "slug": "di-ban-an-khe-tra-vang",
         "title": "Dị bản Ăn Khế Trả Vàng: Đảo hoang không có vàng",
         "genre": "Dị bản cổ tích",
+        "character_bible": "A greedy middle-aged Vietnamese villager in brown traditional clothes carrying a huge cloth sack, and an enormous shadowy mythical raven-like bird in thick ocean mist",
         "script": (
             "Câu chuyện Ăn Khế Trả Vàng ai cũng thuộc lòng, nhưng ít ai tự hỏi vì sao con chim khổng lồ lại tốt bụng đến thế. "
             "Trong dị bản dân gian vùng biển, hòn đảo ngoài khơi không hề chứa châu báu tự nhiên mà là nơi tích tụ của cải từ những con tàu đắm mất tích. "
@@ -154,16 +162,17 @@ _CURATED_STORIES: List[Dict[str, object]] = [
             "miệng lẩm bẩm đếm từng đồng tiền vàng đã hóa thành sỏi đá lạnh lẽo. Follow kênh để khám phá thêm dị bản cổ tích."
         ),
         "scenes": [
-            "Dark moody ancient Vietnamese village courtyard with a gnarled starfruit tree under stormy twilight clouds, cinematic dark folklore, 9:16 vertical",
-            "Giant shadowy mythical bird silhouette soaring over a dark turbulent ocean shrouded in thick fog, dramatic moonlight, dark fantasy film, 9:16",
-            "Mysterious dark sea cave filled with dull glinting ancient coins under pale eerie blue light, mist drifting across wet rocks, 9:16",
-            "Lonely jagged black sea cliff at night surrounded by crashing dark waves and lightning flash in distance, haunting cinematic atmosphere, 9:16",
+            "A middle-aged Vietnamese villager in traditional brown clothes holding a large cloth sack looking up at a giant dark silhouette of a mythical bird perched on a starfruit tree in storm twilight, 9:16 vertical",
+            "The villager clutching his heavy sack inside a dark misty ocean sea cave lit by eerie blue glow, surrounded by dull ancient ship wreckage and glinting coins, 9:16 vertical",
+            "The giant dark mythical bird spreading massive wings over swirling black storm clouds above a lonely jagged sea rock while the man clings tightly to his sack below, 9:16 vertical",
+            "Haunting wide shot in lightning storm of the lone ragged man sitting motionless on a dark ocean rock staring at cold gray stones in his open sack, dark folklore cinema, 9:16 vertical",
         ],
     },
     {
         "slug": "buc-anh-tap-the-thua-mot-nguoi",
         "title": "Bức ảnh kỷ yếu thừa một người đứng cuối",
         "genre": "Truyền thuyết đô thị",
+        "character_bible": "Hung, a 26-year-old Vietnamese man in a dark shirt holding an old film photo, and a silent eerie silhouette in a faded vintage school uniform standing beside a dark pillar",
         "script": (
             "Khi xem lại ảnh chụp tập thể cũ, hãy đếm thật kỹ số người trong khung hình trước khi phóng to góc tối phía sau. "
             "Lớp của Hùng tổ chức buổi họp lớp tại ngôi trường cấp ba cũ sắp giải tỏa vào một buổi chiều mưa lất phất. "
@@ -174,16 +183,17 @@ _CURATED_STORIES: List[Dict[str, object]] = [
             "Bạn đã từng kiểm tra kỹ ảnh cũ của mình chưa? Theo dõi kênh để nghe tiếp."
         ),
         "scenes": [
-            "Abandoned old school corridor on a rainy gray dusk, wet tiled floor reflecting dim overcast light, eerie nostalgic analog horror, 9:16 vertical",
-            "Vintage analog film photograph lying on a dark wooden desk under a warm desk lamp, faint shadowy figure at the edge of frame, mystery thriller, 9:16",
-            "Dark empty classroom with dusty wooden desks and pale moonlight streaming through barred windows, drifting dust motes, haunting cinema, 9:16",
-            "Rain streaks on an old school window looking out into pitch black courtyard trees swaying in wind, moody atmospheric horror, 9:16",
+            "A small group of Vietnamese friends in casual dark coats posing together in an abandoned rainy school corridor as Hung holds an old film camera at dusk, analog horror mood, 9:16 vertical",
+            "Over-the-shoulder close up of Hung in his dim room staring in shock at a printed photograph lying under a desk lamp showing a faint pale figure in old uniform near the edge, 9:16 vertical",
+            "Slow eerie zoom down the dark empty school corridor at night revealing a motionless figure in faded school uniform standing beside the far concrete pillar, 9:16 vertical",
+            "Hung holding two vintage photographs side by side with trembling hands as rain lashes against the dark window behind him, suspenseful mystery cinema, 9:16 vertical",
         ],
     },
     {
         "slug": "chuyen-xe-buyt-cuoi-dem-mua",
         "title": "Chuyến xe buýt cuối cùng không có điểm dừng",
         "genre": "Truyền thuyết đô thị",
+        "character_bible": "Nam, a young Vietnamese man in a wet black rain jacket, silent pale bus passengers staring out dark windows, and a faceless shadow in a driver cap",
         "script": (
             "Đừng bao giờ lên chuyến xe buýt cuối ngày nếu thấy biển số tuyến bị mờ và bên trong không bật đèn trần. "
             "Khoảng mười một giờ rưỡi đêm mưa tầm tã, Nam vội vã bước lên chiếc xe buýt cũ vừa trờ tới trạm vắng ngoại ô. "
@@ -194,16 +204,17 @@ _CURATED_STORIES: List[Dict[str, object]] = [
             "Bấm follow để nghe tiếp cái kết của chuyến xe lúc nửa đêm."
         ),
         "scenes": [
-            "Lonely city bus stop at midnight in pouring rain under flickering orange streetlamp, thick mist, moody analog horror cinema, 9:16 vertical",
-            "Dark interior of an old empty city bus at night looking down the aisle, rain droplets streaking across dark windows, eerie green tint, 9:16",
-            "Driver seat of a vintage night bus with dark foggy road ahead illuminated by dim yellow headlights, suspenseful mystery thriller, 9:16",
-            "Dark concrete tunnel entrance on a desolate midnight highway shrouded in mist, lonely red taillights fading away, atmospheric horror, 9:16",
+            "Nam, a young Vietnamese man in a wet black jacket, standing under a flickering orange streetlamp in midnight rain boarding a dimly lit vintage city bus, 9:16 vertical",
+            "Nam walking slowly down the dark bus aisle past silent motionless passengers facing rain-streaked glass windows in eerie green shadow, 9:16 vertical",
+            "Tense over-the-shoulder shot as Nam peers at the driver rearview mirror revealing an empty reflected seat while a capped figure grips the steering wheel toward a foggy tunnel, 9:16 vertical",
+            "A pale woman passenger in the front row slowly turning her head toward Nam as the bus plunges into a dark misty highway tunnel, analog horror cinema, 9:16 vertical",
         ],
     },
     {
         "slug": "di-ban-my-chau-trong-thuy",
         "title": "Dị bản Mỵ Châu - Trọng Thủy: Giếng ngọc không đáy",
         "genre": "Dị bản cổ tích",
+        "character_bible": "An elderly temple watchman carrying a warm wooden lantern, and an ethereal ghostly silhouette in white ancient royal silk drifting in thick mist near a mossy stone well",
         "script": (
             "Người đời vẫn nhớ về giếng ngọc Cổ Loa như biểu tượng của sự hối hận, nhưng truyền thuyết dân gian lại kể một góc khuất rợn người hơn. "
             "Tương truyền nước giếng nơi thành cổ chưa từng cạn dù qua hàng trăm năm hạn hán, và mặt nước luôn phẳng lặng đen kịt như gương soi. "
@@ -213,16 +224,17 @@ _CURATED_STORIES: List[Dict[str, object]] = [
             "Theo dõi kênh để nghe tiếp những dị bản lịch sử đầy bí ẩn."
         ),
         "scenes": [
-            "Ancient mossy stone well in a misty Vietnamese citadel courtyard at twilight, dark swirling fog, moody historical dark fantasy, 9:16 vertical",
-            "Close up of dark still water inside an ancient stone well reflecting pale full moon and drifting white feathers, eerie cinematic lighting, 9:16",
-            "Ancient wooden temple gate shrouded in thick night fog with flickering warm incense smoke and lanterns, mysterious folklore mood, 9:16",
-            "Moonlit misty bamboo grove beside ancient earthen ramparts at midnight, silent shadowy atmosphere, dark cinematic film, 9:16",
+            "An elderly Vietnamese temple watchman in traditional dark robe holding a flickering lantern walking through thick mist toward an ancient mossy stone well at midnight, 9:16 vertical",
+            "The watchman leaning cautiously over the dark stone well as glowing white goose feathers drift slowly across the black mirror-like water reflecting a pale full moon, 9:16 vertical",
+            "Close eerie shot over the watchman shoulder as a translucent pale figure in ancient white royal silk slowly rises in the fog right behind him, 9:16 vertical",
+            "Moonlit ancient temple courtyard shrouded in swirling mist after the watchman lantern drops beside the silent stone well, dark historical fantasy, 9:16 vertical",
         ],
     },
     {
         "slug": "tieng-go-cua-tang-bon",
         "title": "Tiếng gõ cửa ba nhịp mỗi 1 giờ sáng",
         "genre": "Tâm linh",
+        "character_bible": "Khoa, a young Vietnamese man in a simple dark t-shirt inside a dim apartment, and a faint tall shadowy figure standing in a flickering corridor outside",
         "script": (
             "Nếu ở một mình và nghe tiếng gõ cửa ba nhịp chậm rãi lúc một giờ sáng, hãy nhìn qua mắt thần trước khi chạm vào tay nắm. "
             "Khi dọn vào căn hộ tầng bốn khu tập thể cũ, Khoa thấy hàng xóm đối diện luôn đóng kín cửa và dán một mảnh giấy đỏ nhỏ trên khung gỗ. "
@@ -232,16 +244,17 @@ _CURATED_STORIES: List[Dict[str, object]] = [
             "Follow kênh để đón nghe câu chuyện kinh dị tối mai."
         ),
         "scenes": [
-            "Dim old apartment hallway at 1am with worn wooden doors and flickering ceiling fluorescent tube, dark atmospheric thriller, 9:16 vertical",
-            "Close up of a brass door peephole on an old weathered wooden door in dim warm shadow, suspenseful horror cinema, 9:16",
-            "Dark quiet living room at midnight with moonlight illuminating a closed front door and drifting dust, eerie stillness, 9:16",
-            "Empty concrete stairwell descending into shadows at night with faint cold blue light from a high window, analog horror style, 9:16",
+            "Khoa, a young Vietnamese man in a dark t-shirt, walking cautiously along a dim old apartment corridor glancing at a sealed opposite wooden door with a small red paper charm, 9:16 vertical",
+            "Inside his dark living room at 1am, Khoa tiptoeing barefoot toward the front door frozen in tense silence as faint shadows shift under the door gap, 9:16 vertical",
+            "Close shot of Khoa pressing one eye nervously to the brass door peephole while the hallway light outside flickers revealing a fleeting dark silhouette vanishing, 9:16 vertical",
+            "Khoa standing motionless inside his locked room clutching the doorknob in pale moonlight as the hallway beyond falls completely dark, psychological horror cinema, 9:16 vertical",
         ],
     },
     {
         "slug": "cay-da-dau-lang-khong-bong",
         "title": "Cây đa cổ thụ không bao giờ có bóng vào đêm trăng",
         "genre": "Tâm linh",
+        "character_bible": "A young Vietnamese photographer in a dark utility jacket with a camera tripod, and faint translucent ghostly villagers in white shadows beneath an ancient banyan tree",
         "script": (
             "Người già ở vùng đồng bằng Bắc Bộ luôn dặn con cháu không được trú mưa dưới gốc đa cổ thụ sau khi mặt trời lặn. "
             "Cây đa đầu làng đã tồn tại hơn ba trăm năm, rễ phụ buông xuống chằng chịt như những tấm màn rủ che kín cả một góc miếu nhỏ. "
@@ -251,16 +264,17 @@ _CURATED_STORIES: List[Dict[str, object]] = [
             "Bạn có dám đi qua gốc đa cổ thụ một mình lúc 12 giờ đêm? Follow kênh nhé."
         ),
         "scenes": [
-            "Ancient massive banyan tree with hanging aerial roots next to a small mossy shrine in rural Vietnam at night, thick fog, dark folklore cinema, 9:16 vertical",
-            "Full moon glowing behind dark tangled banyan branches casting eerie silhouettes against misty night sky, atmospheric horror, 9:16",
-            "Small weathered stone shrine with glowing red incense sticks in pitch-black rural night, drifting smoke, mysterious spiritual mood, 9:16",
-            "Vintage camera tripod silhouette facing a misty dark village road under moonlight, analog horror aesthetic, 9:16",
+            "A young Vietnamese photographer in a dark jacket setting up a vintage camera tripod in mist facing a massive ancient banyan tree and small mossy village shrine under moonlight, 9:16 vertical",
+            "Low angle shot of the photographer looking nervously at hanging banyan aerial roots swaying slowly without wind while glowing red incense burns at the dark shrine, 9:16 vertical",
+            "Dramatic misty midnight shot under the banyan canopy revealing several faint motionless translucent figures in white robes quietly encircling the tree trunk, dark folklore horror, 9:16 vertical",
+            "At cold misty dawn, the horrified photographer staring at his glowing camera viewfinder under the empty ancient banyan tree, atmospheric thriller, 9:16 vertical",
         ],
     },
     {
         "slug": "cuon-nhat-ky-duoi-van-san",
         "title": "Cuốn nhật ký giấu dưới tấm ván sàn phòng cũ",
         "genre": "Tâm linh",
+        "character_bible": "Vy, a young Vietnamese woman in a dark cardigan holding a flashlight in an old wooden attic, and a motionless dark shadow standing behind her",
         "script": (
             "Khi thuê nhà cổ bằng gỗ, nếu phát hiện một tấm ván sàn bị lỏng bất thường, đừng tò mò cạy lên lúc nửa đêm. "
             "Trong lúc dọn dẹp căn gác mái, Vy vô tình giẫm trúng miếng ván kêu cọt kẹt và lôi ra được một cuốn sổ bọc vải sờn rách. "
@@ -270,16 +284,17 @@ _CURATED_STORIES: List[Dict[str, object]] = [
             "Ngay lúc đó, ngọn đèn bàn trên gác mái bỗng phụt tắt trong tiếng gió rít qua khe gỗ. Theo dõi kênh để nghe phần tiếp theo."
         ),
         "scenes": [
-            "Old dark wooden attic room with slanted ceiling, dust motes in pale moonlight, mysterious moody thriller, 9:16 vertical",
-            "Close up of a weathered old cloth-bound diary resting on dark wooden floorboards beside a flickering candle, eerie atmospheric lighting, 9:16",
-            "Dimly lit wooden staircase leading up to a dark attic door left slightly ajar, creeping shadows, suspenseful cinema, 9:16",
-            "Vintage tungsten desk lamp flickering off in a quiet dark study room at midnight, analog horror mood, 9:16",
+            "Vy, a young Vietnamese woman in a dark cardigan, kneeling on old dusty wooden attic floorboards prying open a loose plank with a dim flashlight, 9:16 vertical",
+            "Close shot of Vy trembling hands flipping through a weathered cloth-bound diary beside a flickering tungsten lamp in deep midnight shadows, 9:16 vertical",
+            "Over-the-shoulder shot of Vy freezing mid-page as a tall dark motionless silhouette slowly takes shape in the dim corner behind her without blinking, 9:16 vertical",
+            "The desk lamp suddenly snapping out plunging Vy and the quiet wooden attic into cold blue moonlight through slanted shutters, analog horror cinema, 9:16 vertical",
         ],
     },
     {
         "slug": "bup-be-go-trong-tu-kinh",
         "title": "Con búp bê gỗ luôn quay mặt về phía cửa sổ",
         "genre": "Truyền thuyết đô thị",
+        "character_bible": "Tuan, a young Vietnamese man in a dark sweater, his younger sister in pajamas, and an eerie carved dark wooden antique doll",
         "script": (
             "Đồ vật cổ mua từ chợ đồ cũ đôi khi mang theo thói quen kỳ lạ của chủ nhân trước kia. "
             "Tuấn mua tặng em gái một con búp bê chạm khắc bằng gỗ sẫm màu trong chuyến du lịch vùng cao đầy sương mù. "
@@ -290,10 +305,10 @@ _CURATED_STORIES: List[Dict[str, object]] = [
             "Theo dõi kênh để nghe tiếp chuyện rùng rợn mỗi tối."
         ),
         "scenes": [
-            "Foggy highland antique market stall at dusk with dimly lit wooden carvings and vintage curiosities, dark mysterious aesthetic, 9:16 vertical",
-            "Close up of an antique carved dark wooden doll sitting on a shadowy bookshelf under cold moonlight, unsettling horror atmosphere, 9:16",
-            "Quiet dark bedroom window with sheer curtains billowing slightly in midnight breeze, eerie shadows on wooden floor, 9:16",
-            "Dimly lit wooden bedroom doorway half open in silence at midnight, tense psychological horror cinema, 9:16",
+            "Tuan, a young Vietnamese man in a dark sweater, walking through a foggy highland antique market at dusk picking up a small carved dark wooden doll, 9:16 vertical",
+            "In a dim quiet bedroom at night, Tuan younger sister sleeping peacefully while the carved wooden doll sits on a high shelf facing straight toward the wall, 9:16 vertical",
+            "Close eerie shot of Tuan drawing a white chalk line on the shelf around the wooden doll base as the doll glassy eyes stare coldly toward the moonlit window, 9:16 vertical",
+            "Tuan slowly opening the locked bedroom door in midnight shadow, gasping as the chalk circle on the empty shelf remains unbroken while the doll silhouette peeks from the pillow, 9:16 vertical",
         ],
     },
 ]
@@ -390,43 +405,25 @@ def _clean_wiki_extract(raw: str, max_words: int = 85) -> str:
     return result
 
 
-def _build_scene_prompts_for_text(text: str) -> List[str]:
-    """Select 4 policy-safe dark cinematic 9:16 Flow prompts matched to story keywords."""
+def _build_scene_prompts_for_text(text: str, character_bible: str) -> List[str]:
+    """Generate 4 chronological character-driven 9:16 Flow prompts matching story beats."""
     lower = text.lower()
-    prompts: List[str] = []
+    if any(k in lower for k in ("làng", "thôn", "rừng", "cây", "đồi", "miếu", "chùa", "mộ")):
+        setting_1 = "misty rural Vietnamese village path beside an ancient mossy shrine at midnight"
+        setting_2 = "deep shadow beneath giant banyan trees in swirling blue moonlight"
+    elif any(k in lower for k in ("nhà", "biệt thự", "phòng", "gác", "cửa", "gương", "tầng")):
+        setting_1 = "dim flickering old wooden apartment corridor with peeling walls at 2am"
+        setting_2 = "quiet dark bedroom lit only by cold moonlight reflecting off an antique mirror"
+    else:
+        setting_1 = "rain-slicked empty city alley under a flickering dim orange streetlamp at 3am"
+        setting_2 = "foggy deserted crossroads shrouded in cold blue midnight mist"
 
-    if any(k in lower for k in ("làng", "thôn", "rừng", "cây", "đồi", "núi")):
-        prompts.append(
-            "Misty abandoned rural village path surrounded by ancient gnarled trees at night under pale moonlight, dark folklore cinema, 9:16 vertical"
-        )
-    if any(k in lower for k in ("đường", "hầm", "đèo", "xe", "ga", "hẻm", "ngõ")):
-        prompts.append(
-            "Foggy deserted midnight road and dim flickering streetlamp leading into shadow, eerie analog horror shot, 9:16 vertical"
-        )
-    if any(k in lower for k in ("nhà", "biệt thự", "phòng", "gác", "khách sạn", "trường")):
-        prompts.append(
-            "Dimly lit dilapidated vintage wooden hallway at 3 AM, peeling paint and long creeping shadows, suspenseful thriller, 9:16 vertical"
-        )
-    if any(k in lower for k in ("gương", "ảnh", "mặt", "cô gái", "phụ nữ", "tóc")):
-        prompts.append(
-            "Antique weathered wooden mirror in a candlelit dark room showing faint drifting fog and subtle silhouette, moody horror cinema, 9:16 vertical"
-        )
-    if any(k in lower for k in ("chùa", "miếu", "đền", "mộ", "nghĩa", "bùa")):
-        prompts.append(
-            "Old mossy stone shrine with glowing red incense sticks in pitch-black mist, drifting smoke, mysterious spiritual mood, 9:16 vertical"
-        )
-
-    defaults = [
-        "Dark misty alley illuminated by one flickering warm lantern under cold blue night sky, cinematic horror, 9:16 vertical",
-        "Mysterious dark shadowy silhouette standing motionless inside swirling midnight fog, atmospheric thriller, 9:16 vertical",
-        "Close up of a vintage oil lamp slowly dimming in an empty dark room, analog horror film grain, 9:16 vertical",
-        "Half-open weathered wooden door revealing deep darkness and creeping mist on cold stone floor, suspenseful cinema, 9:16 vertical",
+    return [
+        f"Opening shot: {character_bible}. The young Vietnamese protagonist walks cautiously through {setting_1} carrying a dim flashlight, analog horror cinema, 9:16 vertical",
+        f"Encounter shot: The protagonist stops abruptly and turns their head in shock as the mysterious pale figure appears quietly inside {setting_2}, tense atmospheric suspense, 9:16 vertical",
+        f"Climax shot: Close medium shot in cold moonlight as the eerie pale figure slowly tilts its head and steps closer while the protagonist backs away trembling, dark horror cinema, 9:16 vertical",
+        f"Ending shot: The protagonist stands frozen breathing heavily beside a half-open wooden doorway as the shadowy silhouette fades into swirling midnight fog, haunting thriller, 9:16 vertical",
     ]
-    for d in defaults:
-        if len(prompts) >= 4:
-            break
-        prompts.append(d)
-    return prompts[:4]
 
 
 def _fetch_wiki_story_material(
@@ -529,22 +526,39 @@ def _fetch_wiki_story_material(
 def _build_web_story_plan(
     title: str, summary: str, genre: str, used_slugs: Set[str]
 ) -> StoryPlan:
-    """Wrap researched real-world legend facts into a 4-act @hlkinhdi narration."""
+    """Turn researched legend context into a character-driven 4-act @hlkinhdi story."""
     slug = _slugify(title)
     if slug in used_slugs:
         slug = f"{slug}-v{len(used_slugs) + 1}"
 
-    hooks = [
-        f"Bạn đã bao giờ nghe qua truyền thuyết rùng rợn về {title} chưa?",
-        f"Ít ai biết đằng sau cái tên {title} là một câu chuyện khiến người nghe phải lạnh gáy.",
-        f"Nếu một ngày vô tình nhắc đến {title} lúc nửa đêm, bạn chắc chắn sẽ phải nhìn lại sau lưng mình.",
-    ]
-    twists = [
-        "Những người từng đến gần nơi này kể rằng vào khoảng ba giờ sáng, không khí bỗng lạnh buốt lạ thường kèm theo tiếng bước chân chậm rãi dù xung quanh hoàn toàn vắng lặng.",
-        "Điều khiến nhiều người ám ảnh nhất là dù thời gian trôi qua hàng chục năm, vẫn không ai dám kiểm chứng sự thật vào ban đêm vì những lời đồn kỳ quái chưa từng có lời giải.",
-    ]
-    outro = "Bạn có dám tìm hiểu sâu hơn về bí ẩn này lúc nửa đêm? Theo dõi kênh để nghe tiếp phần sau."
-    voice_script = f"{random.choice(hooks)} {summary} {random.choice(twists)} {outro}"
+    lead_name, lead_desc = random.choice(
+        [
+            ("Minh", "Minh, a 25-year-old Vietnamese man in a dark gray hoodie holding a small flashlight"),
+            ("Lan", "Lan, a 23-year-old Vietnamese woman in a dark coat holding her phone light"),
+            ("Nam", "Nam, a young Vietnamese night-shift worker in a black rain jacket"),
+            ("Hùng", "Hung, a young Vietnamese traveler in a dark denim jacket with a camera bag"),
+        ]
+    )
+    entity_desc = (
+        "a tall pale ghostly woman in a tattered white robe with long black hair covering her face"
+        if any(k in (title + summary).lower() for k in ("nữ", "cô gái", "phụ nữ", "yūrei", "onry", "kuchisake", "ma nữ"))
+        else "a tall shadowy mysterious silhouette draped in tattered dark cloth under thick fog"
+    )
+    character_bible = f"{lead_desc}, and {entity_desc}"
+
+    # Keep only the first concise legend sentence cleanly without textbook clutter
+    first_sent = re.split(r"(?<=[.!?])\s+", summary)[0].strip()
+    if len(first_sent.split()) > 38:
+        first_sent = " ".join(first_sent.split()[:35]).rstrip(",;") + "."
+
+    voice_script = (
+        f"Bạn có tin lời truyền tai rùng rợn về {title} là có thật không? "
+        f"Người xưa kể rằng, {first_sent[0].lower() + first_sent[1:] if len(first_sent) > 1 else first_sent} "
+        f"Đêm hôm đó lúc hai giờ sáng, {lead_name} một mình đi ngang con đường vắng thì đèn đường bỗng chớp tắt liên hồi. "
+        f"Giữa làn sương lạnh buốt, {lead_name} nghe tiếng thì thầm sát sau gáy rồi chết lặng khi thấy một bóng hình trắng toát đang đứng ngay dưới cột đèn phía trước. "
+        f"Bóng người đó từ từ ngẩng đầu lên và mỉm cười gọi đúng tên {lead_name} trong bóng tối. "
+        f"Từ đêm đó, {lead_name} không bao giờ dám đi lại một mình sau nửa đêm nữa. Theo dõi kênh để nghe phần tiếp theo."
+    )
 
     tags = "#kechuyenkinhdi #truyenthuyetdothi #tamlinh #chuyenma #xuhuong"
     max_t = max(20, 145 - len(tags) - 3)
@@ -557,7 +571,8 @@ def _build_web_story_plan(
         title=f"Bí ẩn {title}",
         genre=genre,
         voice_script=voice_script,
-        scene_prompts=_build_scene_prompts_for_text(f"{title} {summary}"),
+        character_bible=character_bible,
+        scene_prompts=_build_scene_prompts_for_text(f"{title} {summary}", character_bible),
         tiktok_caption=caption,
     )
 
@@ -621,15 +636,16 @@ def _pick_offline_story(topic_hint: str, used_slugs: Set[str]) -> StoryPlan:
         if matched:
             chosen = random.choice(matched)
         else:
-            # Build a custom horror story variation tailored around the user's requested topic
+            # Build a custom character-driven horror variation tailored around the user's requested topic
             custom_slug = _slugify(f"custom-{topic_hint}-{random.randint(100, 999)}")
+            char_bible = "Minh, a 25-year-old Vietnamese man in a dark hoodie with a flashlight, and a pale shadowy ghostly figure in white attire"
             script = (
-                f"Có bao giờ bạn nghe người ta truyền tai nhau câu chuyện rùng rợn xoay quanh {topic_hint} chưa? "
-                f"Mọi chuyện bắt đầu vào một đêm mưa gió lúc hơn mười một giờ, khi khu xóm cũ bỗng cúp điện tối om. "
-                f"Trong ánh đèn pin chập chờn, những dấu hiệu kỳ lạ liên quan đến {topic_hint} bắt đầu xuất hiện ngày càng dày đặc. "
-                f"Ban đầu ai cũng nghĩ chỉ là trùng hợp ngẫu nhiên, cho đến khi âm thanh thì thầm lạnh buốt vang lên ngay sau lưng lúc nửa đêm. "
-                f"Sáng hôm sau, tất cả nhân chứng đều chọn cách giữ im lặng tuyệt đối và không bao giờ nhắc lại cái tên đó thêm một lần nào nữa. "
-                f"Theo dõi kênh để nghe tiếp phần giải mã bí ẩn phía sau {topic_hint} vào tối mai."
+                f"Bạn đã từng nghe câu chuyện rùng rợn về {topic_hint} lúc nửa đêm chưa? "
+                f"Hôm đó hơn hai giờ sáng, Minh đang bước qua khu hành lang cũ tối om thì bỗng thấy ánh đèn chớp tắt liên hồi xoay quanh {topic_hint}. "
+                f"Cậu giơ đèn pin soi kỹ về phía góc tối và bàng hoàng nhận ra có một bóng người áo trắng đứng im lìm quay lưng lại. "
+                f"Khi Minh vừa lùi bước, bóng người ấy chậm rãi ngoái đầu lại rồi thì thầm gọi đúng tên cậu trong tiếng gió lạnh buốt. "
+                f"Sáng hôm sau, tất cả hàng xóm đều nhắc Minh đừng bao giờ nhắc lại {topic_hint} sau mười hai giờ đêm. "
+                f"Theo dõi kênh để nghe tiếp phần giải mã tối mai."
             )
             caption = f"Bí ẩn về {topic_hint[:55]} - #kechuyenkinhdi #tamlinh #chuyenma #truyenngan #xuhuong"
             return StoryPlan(
@@ -637,12 +653,8 @@ def _pick_offline_story(topic_hint: str, used_slugs: Set[str]) -> StoryPlan:
                 title=f"Bí ẩn {topic_hint[:70]}",
                 genre=settings.story_genre,
                 voice_script=script,
-                scene_prompts=[
-                    "Dark misty Vietnamese alleyway at midnight under flickering dim orange streetlamp, moody analog horror cinematic, 9:16 vertical",
-                    "Eerie shadowy silhouette standing motionless inside a dimly lit old room at midnight, cold moonlight, dark thriller, 9:16",
-                    "Close up of flickering vintage candle or flashlight beam cutting through drifting fog in pitch darkness, suspenseful horror, 9:16",
-                    "Half-open weathered wooden door revealing deep darkness and subtle creeping mist across cold stone floor, gothic cinema, 9:16",
-                ],
+                character_bible=char_bible,
+                scene_prompts=_build_scene_prompts_for_text(topic_hint, char_bible),
                 tiktok_caption=caption[:149],
             )
     else:
@@ -671,6 +683,7 @@ def _pick_offline_story(topic_hint: str, used_slugs: Set[str]) -> StoryPlan:
         title=title,
         genre=str(chosen["genre"]),
         voice_script=str(chosen["script"]),
+        character_bible=str(chosen.get("character_bible", "")),
         scene_prompts=list(chosen["scenes"]),  # type: ignore[arg-type]
         tiktok_caption=caption,
     )
