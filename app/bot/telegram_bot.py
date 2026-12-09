@@ -15,7 +15,7 @@ from aiogram.fsm.state import State, StatesGroup
 from aiogram.fsm.storage.memory import MemoryStorage
 from aiogram.types import CallbackQuery, Message, TelegramObject
 
-from app.config import PublishMode, settings
+from app.config import ContentMode, PublishMode, settings
 from app.database import get_today_posts_count, save_runtime_setting
 from app.utils.session_manager import save_uploaded_session
 from app.worker import PipelineWorker
@@ -69,15 +69,16 @@ def create_bot_and_dispatcher(worker: PipelineWorker) -> tuple[Bot, Dispatcher]:
     @router.message(Command("start", "help"))
     async def cmd_help(message: Message) -> None:
         await message.answer(
-            "🤖 *TikTok Affiliate Zero-Touch Bot*\n\n"
-            "• `/status` — Xem trạng thái bot, chế độ đăng & số video hôm nay\n"
-            "• `/scan` — Ép chạy ngay 1 luồng tự quét -> dựng video -> đăng\n"
+            "🤖 *TikTok Zero-Touch Automation Bot*\n\n"
+            "• `/status` — Xem trạng thái bot, chế độ nội dung, đăng & số video hôm nay\n"
+            "• `/story [chủ đề]` — Tạo ngay 1 video kể truyện kinh dị kiểu `@hlkinhdi`\n"
+            "• `/scan` — Chạy ngay luồng tự động theo `CONTENT_MODE` hiện tại\n"
+            "• `/content <STORY|AFFILIATE>` — Chuyển chế độ Kể truyện / Affiliate\n"
             "• `/mode <AUTO_POST|AUTO_DRAFT|APPROVAL>` — Đổi chế độ đăng\n"
             "• `/pause` | `/resume` — Tạm dừng / Bật lại lịch tự động\n"
             "• `/update_flow` — Cập nhật nóng `google_flow.json`\n"
             "• `/update_tiktok` — Cập nhật nóng `tiktok.json`\n\n"
-            "📌 *Trigger thủ công:* Gửi trực tiếp **link sản phẩm** (TikTok Shop/Shopee/IG) "
-            "hoặc **album 2–5 ảnh** kèm tên sản phẩm.",
+            "📌 *Affiliate thủ công:* Gửi trực tiếp **link sản phẩm** hoặc **album 2–5 ảnh**.",
             parse_mode="Markdown",
         )
 
@@ -88,12 +89,18 @@ def create_bot_and_dispatcher(worker: PipelineWorker) -> tuple[Bot, Dispatcher]:
         hours_str = ", ".join(f"{h:02d}:00" for h in settings.auto_scan_hours)
         flow_ok = "✅" if settings.google_flow_session_path.exists() else "❌"
         tt_ok = "✅" if settings.tiktok_session_path.exists() else "❌"
+        topic_line = (
+            f"• Thể loại truyện: `{settings.story_genre}`\n"
+            if settings.content_mode == ContentMode.STORY
+            else f"• Ngành hàng: `{settings.target_category}`\n"
+        )
 
         await message.answer(
             f"📊 *TRẠNG THÁI HỆ THỐNG*\n"
+            f"• Chế độ nội dung: `{settings.content_mode.value}`\n"
             f"• Chế độ đăng: `{settings.publish_mode.value}`\n"
-            f"• Lịch tự quét: {auto_state} ({hours_str})\n"
-            f"• Ngành hàng: `{settings.target_category}`\n"
+            f"• Lịch tự động: {auto_state} ({hours_str})\n"
+            f"{topic_line}"
             f"• Video đã đăng hôm nay: `{today_count}/{settings.max_posts_per_day}`\n"
             f"• Hàng đợi đang chờ: `{worker.queue.qsize()}` | Đang chạy job: `{worker.current_job_id or 'Không'}`\n"
             f"• Session Flow: {flow_ok} | Session TikTok: {tt_ok}",
@@ -102,9 +109,49 @@ def create_bot_and_dispatcher(worker: PipelineWorker) -> tuple[Bot, Dispatcher]:
 
     @router.message(Command("scan"))
     async def cmd_scan(message: Message) -> None:
+        if settings.content_mode == ContentMode.STORY:
+            job_id = await worker.enqueue_story(source="story_telegram_scan")
+            await message.answer(
+                f"👻 Đã thêm Job kể chuyện #{job_id} vào hàng đợi.",
+                parse_mode="Markdown",
+            )
+            return
+
         job_id = await worker.enqueue_auto_scan(source="telegram_scan")
         await message.answer(
             f"🔍 Đã thêm Job #{job_id} (Auto-Discover `{settings.target_category}`) vào hàng đợi.",
+            parse_mode="Markdown",
+        )
+
+    @router.message(Command("story"))
+    async def cmd_story(message: Message, command: CommandObject) -> None:
+        topic_hint = (command.args or "").strip()
+        job_id = await worker.enqueue_story(
+            topic_hint=topic_hint,
+            source="story_telegram_cmd",
+        )
+        topic_msg = f" theo chủ đề `{topic_hint}`" if topic_hint else " (tự chọn truyện chưa trùng)"
+        await message.answer(
+            f"👻 Đã tạo Job kể chuyện #{job_id}{topic_msg} vào hàng đợi.",
+            parse_mode="Markdown",
+        )
+
+    @router.message(Command("content"))
+    async def cmd_content(message: Message, command: CommandObject) -> None:
+        arg = (command.args or "").strip().upper()
+        try:
+            new_content = ContentMode(arg)
+        except ValueError:
+            await message.answer(
+                "⚠️ Sai cú pháp. Dùng: `/content STORY` hoặc `/content AFFILIATE`",
+                parse_mode="Markdown",
+            )
+            return
+
+        settings.content_mode = new_content
+        await save_runtime_setting("content_mode", new_content.value)
+        await message.answer(
+            f"✅ Đã chuyển chế độ nội dung sang `{new_content.value}`.",
             parse_mode="Markdown",
         )
 

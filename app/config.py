@@ -21,6 +21,13 @@ class PublishMode(str, Enum):
     APPROVAL = "APPROVAL"
 
 
+class ContentMode(str, Enum):
+    """Primary content pipeline mode: affiliate review or horror storytelling."""
+
+    AFFILIATE = "AFFILIATE"
+    STORY = "STORY"
+
+
 def _parse_bool(value: Optional[str], default: bool = False) -> bool:
     if value is None:
         return default
@@ -58,6 +65,14 @@ def _parse_publish_mode(value: Optional[str]) -> PublishMode:
         return PublishMode(raw)
     except ValueError:
         return PublishMode.APPROVAL
+
+
+def _parse_content_mode(value: Optional[str]) -> ContentMode:
+    raw = (value or ContentMode.AFFILIATE.value).strip().upper()
+    try:
+        return ContentMode(raw)
+    except ValueError:
+        return ContentMode.AFFILIATE
 
 
 @dataclass
@@ -123,6 +138,28 @@ class Settings:
     )
     publish_mode: PublishMode = field(
         default_factory=lambda: _parse_publish_mode(os.getenv("PUBLISH_MODE"))
+    )
+    content_mode: ContentMode = field(
+        default_factory=lambda: _parse_content_mode(os.getenv("CONTENT_MODE"))
+    )
+
+    # Storytelling Settings (@hlkinhdi dark horror / folklore style)
+    story_genre: str = field(
+        default_factory=lambda: os.getenv(
+            "STORY_GENRE", "Kinh dị tâm linh & Dị bản cổ tích"
+        ).strip()
+    )
+    story_flow_clips: int = field(
+        default_factory=lambda: max(1, min(4, _parse_int(os.getenv("STORY_FLOW_CLIPS"), 2)))
+    )
+    story_voice: str = field(
+        default_factory=lambda: os.getenv("STORY_VOICE", "vi-VN-NamMinhNeural").strip()
+    )
+    story_voice_pitch: str = field(
+        default_factory=lambda: os.getenv("STORY_VOICE_PITCH", "-8Hz").strip()
+    )
+    assets_bgm_dir: Path = field(
+        default_factory=lambda: Path(os.getenv("ASSETS_BGM_DIR", "assets/bgm"))
     )
 
     # Paths (HF Spaces non-root UID 1000 writable locations)

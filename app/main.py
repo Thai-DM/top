@@ -131,15 +131,16 @@ async def status_page() -> HTMLResponse:
 </head>
 <body>
   <div class="container">
-    <h1>TikTok Affiliate Zero-Touch 24/7</h1>
+    <h1>TikTok Zero-Touch Automation 24/7</h1>
     <div class="grid">
+      <div class="card"><div class="label">Nội dung</div><div class="value">{escape(settings.content_mode.value)}</div></div>
       <div class="card"><div class="label">Telegram Bot</div><div class="value">{'Đang chạy' if bot_running else 'Chưa cấu hình'}</div></div>
       <div class="card"><div class="label">Chế độ đăng</div><div class="value">{escape(settings.publish_mode.value)}</div></div>
       <div class="card"><div class="label">Video hôm nay</div><div class="value">{today_posts} / {settings.max_posts_per_day}</div></div>
       <div class="card"><div class="label">Auto-Scan ({escape(hours_str)})</div><div class="value">{auto_status}</div></div>
     </div>
     <table>
-      <thead><tr><th>ID</th><th>Nguồn</th><th>Sản phẩm</th><th>Trạng thái</th><th>Thời gian</th></tr></thead>
+      <thead><tr><th>ID</th><th>Nguồn</th><th>Sản phẩm / Truyện</th><th>Trạng thái</th><th>Thời gian</th></tr></thead>
       <tbody>{rows_html}</tbody>
     </table>
   </div>

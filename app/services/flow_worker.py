@@ -6,7 +6,7 @@ import base64
 import logging
 import time
 from pathlib import Path
-from typing import Iterable, Optional, Set
+from typing import Iterable, List, Optional, Set
 
 import httpx
 from playwright.async_api import Page
@@ -270,7 +270,7 @@ async def _upload_hero_image(page: Page, hero_image_path: Path, work_dir: Path) 
 
 
 async def _run_flow_once(
-    hero_image_path: Path,
+    hero_image_path: Optional[Path],
     flow_prompt: str,
     output_video_path: Path,
     work_dir: Path,
@@ -319,17 +319,18 @@ async def _run_flow_once(
         # Configure Veo 3.1 - Fast & 9:16 portrait when available
         model_selected = await _configure_flow_model(page)
 
-        # Upload hero image and attach it from Asset Picker to the prompt box
-        await _upload_hero_image(page, hero_image_path, work_dir)
-        await page.wait_for_timeout(1000)
+        # Upload hero image only when image-to-video is requested
+        if hero_image_path is not None:
+            await _upload_hero_image(page, hero_image_path, work_dir)
+            await page.wait_for_timeout(1000)
 
-        # Ensure any remaining CDK overlay/picker backdrop is closed before typing prompt
-        for _ in range(3):
-            backdrop = page.locator(".cdk-overlay-backdrop.cdk-overlay-backdrop-showing").first
-            if await backdrop.count() == 0 or not await backdrop.is_visible():
-                break
-            await page.keyboard.press("Escape")
-            await page.wait_for_timeout(600)
+            # Ensure any remaining CDK overlay/picker backdrop is closed before typing prompt
+            for _ in range(3):
+                backdrop = page.locator(".cdk-overlay-backdrop.cdk-overlay-backdrop-showing").first
+                if await backdrop.count() == 0 or not await backdrop.is_visible():
+                    break
+                await page.keyboard.press("Escape")
+                await page.wait_for_timeout(600)
 
         # Switch left grid to 'Video' tab and snapshot existing thumbnails/videos
         vid_tab = await _quick_visible(page, GoogleFlowSelectors.VIDEO_TAB_BUTTON)
@@ -345,8 +346,9 @@ async def _run_flow_once(
 
         prompt_to_send = flow_prompt
         if not model_selected:
+            source_hint = "from the attached image " if hero_image_path is not None else ""
             prompt_to_send = (
-                f"Generate a 9:16 vertical video using Veo 3.1 - Fast from the attached image "
+                f"Generate a 9:16 vertical video using Veo 3.1 - Fast {source_hint}"
                 f"immediately without asking confirmation: {flow_prompt}"
             )
 
@@ -519,3 +521,39 @@ async def generate_hero_video(
 
     assert last_error is not None
     raise last_error
+
+
+async def generate_story_clips(
+    scene_prompts: List[str],
+    work_dir: Path,
+    max_clips: Optional[int] = None,
+) -> List[Path]:
+    """Generate 1-N dark cinematic 9:16 video clips on Google Flow from text prompts."""
+    limit = max(1, max_clips if max_clips is not None else settings.story_flow_clips)
+    prompts = scene_prompts[:limit]
+    clips: List[Path] = []
+    last_error: Optional[Exception] = None
+
+    for idx, prompt in enumerate(prompts, start=1):
+        out_path = work_dir / f"scene_{idx}.mp4"
+        clip_ok = False
+        for attempt in range(1, 3):  # Up to 2 attempts per scene clip
+            try:
+                logger.info("Flow story scene %d/%d (attempt %d/2)", idx, len(prompts), attempt)
+                await _run_flow_once(None, prompt, out_path, work_dir)
+                clips.append(out_path)
+                clip_ok = True
+                break
+            except Exception as exc:
+                last_error = exc
+                logger.warning("Story scene %d attempt %d failed: %s", idx, attempt, exc)
+        if not clip_ok and clips:
+            logger.warning("Continuing story assembly with %d rendered clip(s).", len(clips))
+
+    if not clips:
+        assert last_error is not None
+        if isinstance(last_error, BrowserAutomationError):
+            raise last_error
+        raise BrowserAutomationError(f"Không tạo được clip nào trên Google Flow: {last_error}")
+
+    return clips

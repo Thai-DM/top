@@ -66,12 +66,27 @@ Hugging Face Free Tier sẽ sleep sau 48h không có HTTP traffic. Hãy tạo cr
 
 ## Lệnh điều khiển trên Telegram Bot
 
-- `/status`: Xem trạng thái bot, chế độ đăng, số video đã đăng hôm nay.
-- `/scan`: Ép chạy ngay 1 luồng tự quét -> dựng video -> đăng.
+- `/status`: Xem trạng thái bot, chế độ nội dung, chế độ đăng, số video đã đăng hôm nay.
+- `/story [chủ đề]`: Dựng ngay 1 video kể truyện kinh dị/tâm linh kiểu `@hlkinhdi`.
+- `/content <STORY|AFFILIATE>`: Chuyển nhanh giữa chế độ Kể truyện (không giỏ hàng) và Affiliate.
+- `/scan`: Ép chạy ngay 1 luồng tự động theo `CONTENT_MODE` hiện tại.
 - `/mode <AUTO_POST|AUTO_DRAFT|APPROVAL>`: Đổi nhanh chế độ đăng.
 - `/pause` / `/resume`: Tạm dừng hoặc bật lại lịch tự động.
 - `/update_flow` / `/update_tiktok`: Gửi file `.json` mới để cập nhật nóng cookie không cần rebuild Space.
-- **Gửi trực tiếp link sản phẩm** hoặc **album 2–5 ảnh** vào chat để tạo video theo yêu cầu.
+- **Gửi trực tiếp link sản phẩm** hoặc **album 2–5 ảnh** vào chat để tạo video Affiliate theo yêu cầu.
+
+---
+
+## Chế độ Kể Truyện Kinh Dị (`CONTENT_MODE=STORY` - 2 video/ngày)
+
+Khi tài khoản TikTok chưa đủ điều kiện mở TikTok Shop Affiliate, bật `CONTENT_MODE=STORY` để bot tự sản xuất 2 video/ngày lúc `09:00` & `19:00` theo phong cách `@hlkinhdi`:
+- **Story Planner (`app/services/story_planner.py`)**: Sinh kịch bản 4 hồi (Hook 3s -> Dẫn truyện -> Điểm rùng rợn -> Kết mở ám ảnh), chống trùng lặp qua SQLite `story_history`.
+- **Google Flow Text-to-Video (`app/services/flow_worker.py`)**: Tự tạo 1–2 cảnh quay kinh dị u tối (9:16, không cần ảnh đầu vào, tối ưu né từ khóa bạo lực).
+- **Horror Video Editor (`app/services/video_editor.py`)**: Giọng nam trầm `vi-VN-NamMinhNeural` (`pitch=-8Hz`), trộn nhạc nền u tối (`assets/bgm/` hoặc âm nền low-drone tự tạo), color grade tối + vignette, phụ đề SRT tiếng Việt căn trên vùng giao diện TikTok.
+- **Antigravity Skill**: Xem [.agents/skills/tiktok-horror-storyteller/SKILL.md](file:///d:/top/.agents/skills/tiktok-horror-storyteller/SKILL.md) hoặc chạy CLI:
+  ```bash
+  .venv\Scripts\python.exe .agents/skills/tiktok-horror-storyteller/scripts/run_story.py --no-upload
+  ```
 
 ---
 

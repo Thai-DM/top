@@ -100,17 +100,22 @@ def _build_srt_from_events(
 
 
 async def generate_voice_and_srt(
-    voice_script: str, work_dir: Path
+    voice_script: str,
+    work_dir: Path,
+    voice: str = TTS_VOICE,
+    rate: str = TTS_RATE,
+    pitch: str = "+0Hz",
 ) -> Tuple[Path, Path, float]:
-    """Generate voice.mp3 and subtitles.srt with vi-VN-HoaiMyNeural (+10% speed)."""
+    """Generate voice.mp3 and subtitles.srt with configurable Edge-TTS voice/rate/pitch."""
     work_dir.mkdir(parents=True, exist_ok=True)
     voice_path = work_dir / "voice.mp3"
     srt_path = work_dir / "subtitles.srt"
 
     communicate = edge_tts.Communicate(
         text=voice_script.strip(),
-        voice=TTS_VOICE,
-        rate=TTS_RATE,
+        voice=voice,
+        rate=rate,
+        pitch=pitch,
         boundary="WordBoundary",
     )
 
@@ -278,5 +283,185 @@ async def assemble_final_video(
         srt_path,
         audio_duration,
         output_path,
+    )
+
+
+def _pick_story_bgm(bgm_dir: Path) -> Path | None:
+    """Pick a random background audio track from assets/bgm if available."""
+    import random
+
+    if not bgm_dir.exists() or not bgm_dir.is_dir():
+        return None
+    tracks = [
+        p
+        for p in bgm_dir.iterdir()
+        if p.is_file() and p.suffix.lower() in {".mp3", ".wav", ".m4a", ".ogg"}
+    ]
+    if not tracks:
+        return None
+    return random.choice(tracks)
+
+
+def _render_story_video_sync(
+    clip_paths: List[Path],
+    voice_path: Path,
+    srt_path: Path,
+    audio_duration: float,
+    output_path: Path,
+    bgm_path: Path | None = None,
+) -> Path:
+    """Assemble dark horror storytelling vertical video (1080x1920, 30fps, dark vignette + BGM)."""
+    if not clip_paths:
+        raise ValueError("Cần ít nhất 1 video scene để dựng video kể chuyện.")
+
+    target_dur = max(4.0, audio_duration + 0.4)
+    clip_durations = [max(2.0, _probe_duration(p)) for p in clip_paths]
+    slow_factor = 1.12  # Slight slow-motion for eerie cinematic tension
+
+    # Repeat clips cyclically until total visual duration covers narration
+    scheduled_clips: List[Path] = []
+    accumulated = 0.0
+    idx = 0
+    while accumulated < target_dur and idx < 20:
+        clip_idx = idx % len(clip_paths)
+        scheduled_clips.append(clip_paths[clip_idx])
+        accumulated += clip_durations[clip_idx] * slow_factor
+        idx += 1
+
+    cmd: List[str] = ["ffmpeg", "-y"]
+    for clip in scheduled_clips:
+        cmd.extend(["-i", str(clip)])
+
+    voice_idx = len(scheduled_clips)
+    cmd.extend(["-i", str(voice_path)])
+
+    bgm_idx: int | None = None
+    if bgm_path is not None and bgm_path.exists():
+        bgm_idx = voice_idx + 1
+        cmd.extend(["-stream_loop", "-1", "-i", str(bgm_path)])
+
+    filter_parts: List[str] = []
+    concat_labels: List[str] = []
+    for i in range(len(scheduled_clips)):
+        # Subtle alternation: slight horizontal flip on odd repeats so loops feel like new angles
+        flip_filter = ",hflip" if (i // len(clip_paths)) % 2 == 1 else ""
+        filter_parts.append(
+            f"[{i}:v]setpts={slow_factor:.2f}*PTS,"
+            f"scale={TARGET_WIDTH}:{TARGET_HEIGHT}:force_original_aspect_ratio=increase,"
+            f"crop={TARGET_WIDTH}:{TARGET_HEIGHT}{flip_filter},"
+            f"fps={TARGET_FPS},setsar=1,format=yuv420p[sv{i}]"
+        )
+        concat_labels.append(f"[sv{i}]")
+
+    if len(concat_labels) > 1:
+        filter_parts.append(
+            f"{''.join(concat_labels)}concat=n={len(concat_labels)}:v=1:a=0[v_raw]"
+        )
+        raw_label = "[v_raw]"
+    else:
+        raw_label = "[sv0]"
+
+    # Dark horror color grade + vignette + burned-in Vietnamese SRT above TikTok UI safe zone
+    escaped_srt = _escape_ffmpeg_filter_path(srt_path)
+    sub_style = (
+        "FontName=Noto Sans,FontSize=9,Bold=1,"
+        "PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,"
+        "BorderStyle=1,Outline=2,Shadow=1,Alignment=2,MarginV=42"
+    )
+    filter_parts.append(
+        f"{raw_label}trim=duration={target_dur:.3f},setpts=PTS-STARTPTS,"
+        f"eq=contrast=1.12:brightness=-0.05:saturation=0.72,"
+        f"vignette=PI/4,"
+        f"subtitles='{escaped_srt}':charenc=UTF-8:force_style='{sub_style}'[v_final]"
+    )
+
+    # Audio mixing: deep voice + dark ambient BGM (custom MP3 or procedural low drone)
+    filter_parts.append(
+        f"[{voice_idx}:a]aresample=44100,apad=pad_dur=0.4,atrim=duration={target_dur:.3f}[a_voice]"
+    )
+    if bgm_idx is not None:
+        filter_parts.append(
+            f"[{bgm_idx}:a]aresample=44100,volume=0.14,atrim=duration={target_dur:.3f}[a_bgm]"
+        )
+    else:
+        # Procedural dark low-frequency analog horror drone (no external assets required)
+        filter_parts.append(
+            f"aevalsrc='(0.035*sin(2*PI*55*t)+0.025*sin(2*PI*56.5*t)+0.018*sin(2*PI*82.4*t))*(0.65+0.35*sin(2*PI*0.18*t))':s=44100:d={target_dur:.3f},"
+            f"afade=t=in:st=0:d=1.2,afade=t=out:st={max(0.0, target_dur - 1.2):.3f}:d=1.2[a_bgm]"
+        )
+
+    filter_parts.append(
+        "[a_voice][a_bgm]amix=inputs=2:duration=first:dropout_transition=2:normalize=0[a_final]"
+    )
+
+    cmd.extend(
+        [
+            "-filter_complex",
+            ";".join(filter_parts),
+            "-map",
+            "[v_final]",
+            "-map",
+            "[a_final]",
+            "-t",
+            f"{target_dur:.3f}",
+            "-c:v",
+            "libx264",
+            "-preset",
+            "veryfast",
+            "-crf",
+            "22",
+            "-pix_fmt",
+            "yuv420p",
+            "-c:a",
+            "aac",
+            "-b:a",
+            "192k",
+            "-map_metadata",
+            "-1",
+            "-movflags",
+            "+faststart",
+            str(output_path),
+        ]
+    )
+
+    logger.info("Running horror story FFmpeg assembly for %s", output_path)
+    proc = subprocess.run(cmd, capture_output=True, text=True)
+    if proc.returncode != 0:
+        logger.error("Story FFmpeg stderr:\n%s", proc.stderr)
+        raise RuntimeError(
+            f"FFmpeg dựng video kể chuyện thất bại (exit {proc.returncode}): {proc.stderr[-600:]}"
+        )
+    return output_path
+
+
+async def assemble_story_video(
+    clip_paths: List[Path],
+    voice_script: str,
+    work_dir: Path,
+) -> Path:
+    """Generate deep horror voice, SRT subtitles, dark BGM mix, and final.mp4 (1080x1920)."""
+    from app.config import settings
+    voice_path, srt_path, audio_duration = await generate_voice_and_srt(
+        voice_script,
+        work_dir,
+        voice=settings.story_voice,
+        rate="+0%",
+        pitch=settings.story_voice_pitch,
+    )
+    bgm_path = _pick_story_bgm(settings.assets_bgm_dir)
+    if bgm_path:
+        logger.info("Using custom dark BGM track: %s", bgm_path.name)
+    else:
+        logger.info("Using procedural dark ambient drone BGM")
+
+    output_path = work_dir / "final.mp4"
+    return await asyncio.to_thread(
+        _render_story_video_sync,
+        clip_paths,
+        voice_path,
+        srt_path,
+        audio_duration,
+        output_path,
+        bgm_path,
     )
 

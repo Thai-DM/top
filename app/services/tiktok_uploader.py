@@ -195,10 +195,11 @@ async def upload_to_tiktok(
     keyword: str,
     publish_mode: PublishMode,
     work_dir: Path,
+    require_cart: bool = True,
 ) -> UploadResult:
-    """Upload final.mp4 to TikTok Studio, attach product link, and Post or Save Draft.
+    """Upload final.mp4 to TikTok Studio, optionally attach product link, and Post or Save Draft.
 
-    SURVIVAL SAFETY RULE:
+    SURVIVAL SAFETY RULE (when require_cart=True):
     If the product cannot be found or attached to the affiliate cart, NEVER click Post.
     Always force Save Draft and capture a diagnostic screenshot for Telegram.
     """
@@ -253,45 +254,52 @@ async def upload_to_tiktok(
         # Ensure caption is populated
         await fill_first(page, TikTokStudioSelectors.CAPTION_EDITOR, caption, timeout_ms=4000)
 
-        # Attach affiliate product link
-        cart_attached = await _attach_affiliate_product(page, product_id, keyword)
+        cart_attached = False
+        if require_cart:
+            # Attach affiliate product link
+            cart_attached = await _attach_affiliate_product(page, product_id, keyword)
 
-        # SURVIVAL SAFETY RULE: Never post without cart link!
-        if not cart_attached:
-            await page.keyboard.press("Escape")
-            await page.wait_for_timeout(500)
-            await _dismiss_tiktok_overlays(page)
-            shot = await capture_screenshot(page, work_dir / "cart_attach_failed.png")
-            await _save_as_draft(page, work_dir)
-            return UploadResult(
-                status="draft_fallback",
-                cart_attached=False,
-                message=(
-                    "CẢNH BÁO AN TOÀN: Không tìm thấy hoặc không gắn được sản phẩm vào giỏ hàng. "
-                    "Hệ thống đã TUYỆT ĐỐI KHÔNG ĐĂNG và ép chuyển sang Lưu bản nháp."
-                ),
-                screenshot_path=shot,
-            )
+            # SURVIVAL SAFETY RULE: Never post affiliate video without cart link!
+            if not cart_attached:
+                await page.keyboard.press("Escape")
+                await page.wait_for_timeout(500)
+                await _dismiss_tiktok_overlays(page)
+                shot = await capture_screenshot(page, work_dir / "cart_attach_failed.png")
+                await _save_as_draft(page, work_dir)
+                return UploadResult(
+                    status="draft_fallback",
+                    cart_attached=False,
+                    message=(
+                        "CẢNH BÁO AN TOÀN: Không tìm thấy hoặc không gắn được sản phẩm vào giỏ hàng. "
+                        "Hệ thống đã TUYỆT ĐỐI KHÔNG ĐĂNG và ép chuyển sang Lưu bản nháp."
+                    ),
+                    screenshot_path=shot,
+                )
 
         # Respect AUTO_DRAFT mode
         if publish_mode == PublishMode.AUTO_DRAFT:
             draft_err_shot = await _save_as_draft(page, work_dir)
             if draft_err_shot is not None:
                 raise BrowserAutomationError(
-                    "Gắn giỏ thành công nhưng không bấm được nút Lưu bản nháp.",
+                    "Không bấm được nút Lưu bản nháp trên TikTok Studio.",
                     screenshot_path=draft_err_shot,
                 )
+            msg = (
+                "Đã gắn giỏ hàng thành công và lưu bản nháp trên TikTok Studio."
+                if cart_attached
+                else "Đã upload video kể chuyện và lưu bản nháp trên TikTok Studio."
+            )
             return UploadResult(
                 status="draft",
-                cart_attached=True,
-                message="Đã gắn giỏ hàng thành công và lưu bản nháp trên TikTok Studio.",
+                cart_attached=cart_attached,
+                message=msg,
             )
 
         # AUTO_POST (or approved from APPROVAL mode)
         if not await click_first(page, TikTokStudioSelectors.POST_BUTTON, timeout_ms=6000):
             shot = await capture_screenshot(page, work_dir / "tiktok_no_post_button.png")
             raise BrowserAutomationError(
-                "Đã gắn giỏ hàng nhưng không tìm thấy nút Đăng (Post).",
+                "Đã upload video nhưng không tìm thấy nút Đăng (Post).",
                 screenshot_path=shot,
             )
 
@@ -314,10 +322,15 @@ async def upload_to_tiktok(
             )
 
         new_count = await increment_today_posts_count()
-        logger.info("Published TikTok affiliate video successfully. Daily count=%d", new_count)
+        logger.info("Published TikTok video successfully (cart=%s). Daily count=%d", cart_attached, new_count)
+        msg = (
+            f"Đã gắn giỏ hàng và ĐĂNG CÔNG KHAI thành công (Hôm nay: {new_count}/{settings.max_posts_per_day})."
+            if cart_attached
+            else f"Đã ĐĂNG CÔNG KHAI video kể chuyện thành công (Hôm nay: {new_count}/{settings.max_posts_per_day})."
+        )
         return UploadResult(
             status="posted",
-            cart_attached=True,
-            message=f"Đã gắn giỏ hàng và ĐĂNG CÔNG KHAI thành công (Hôm nay: {new_count}/{settings.max_posts_per_day}).",
+            cart_attached=cart_attached,
+            message=msg,
         )
 

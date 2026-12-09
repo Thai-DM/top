@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo
 
 import aiosqlite
 
-from app.config import PublishMode, settings
+from app.config import ContentMode, PublishMode, settings
 
 logger = logging.getLogger(__name__)
 
@@ -77,6 +77,16 @@ async def init_db() -> None:
             )
             """
         )
+        await db.execute(
+            """
+            CREATE TABLE IF NOT EXISTS story_history (
+                story_slug TEXT PRIMARY KEY,
+                title TEXT NOT NULL,
+                genre TEXT,
+                created_at TEXT NOT NULL
+            )
+            """
+        )
         await db.commit()
     logger.info("SQLite database initialized at %s", settings.db_path)
 
@@ -94,6 +104,11 @@ async def load_runtime_overrides() -> None:
                 pass
         elif key == "auto_scan_enabled":
             settings.auto_scan_enabled = value.lower() == "true"
+        elif key == "content_mode":
+            try:
+                settings.content_mode = ContentMode(value)
+            except ValueError:
+                pass
 
 
 async def save_runtime_setting(key: str, value: str) -> None:
@@ -256,4 +271,27 @@ async def increment_today_posts_count() -> int:
 async def can_post_today() -> bool:
     """Check whether today's post count is still below MAX_POSTS_PER_DAY."""
     return (await get_today_posts_count()) < settings.max_posts_per_day
+
+
+async def get_used_story_slugs() -> set[str]:
+    """Return all previously generated story slugs to avoid repetition."""
+    async with aiosqlite.connect(settings.db_path) as db:
+        async with db.execute("SELECT story_slug FROM story_history") as cursor:
+            rows = await cursor.fetchall()
+    return {str(r[0]) for r in rows}
+
+
+async def mark_story_used(story_slug: str, title: str, genre: str = "") -> None:
+    """Record a story slug so the same story is never generated twice."""
+    if not story_slug:
+        return
+    async with aiosqlite.connect(settings.db_path) as db:
+        await db.execute(
+            """
+            INSERT OR IGNORE INTO story_history (story_slug, title, genre, created_at)
+            VALUES (?, ?, ?, ?)
+            """,
+            (story_slug, title, genre, _now_iso()),
+        )
+        await db.commit()
 

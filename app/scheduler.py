@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
 
-from app.config import settings
+from app.config import ContentMode, settings
 from app.database import can_post_today
 from app.worker import PipelineWorker
 
@@ -90,6 +90,10 @@ class AutoScanScheduler:
             logger.info("Post-jitter scan (%02d:00) skipped: MAX_POSTS_PER_DAY reached.", scheduled_hour)
             return
 
-        job_id = await self.worker.enqueue_auto_scan(source=f"cron_{scheduled_hour:02d}h")
-        logger.info("Enqueued auto-scan Job #%d after jitter.", job_id)
+        if settings.content_mode == ContentMode.STORY:
+            job_id = await self.worker.enqueue_story(source=f"story_cron_{scheduled_hour:02d}h")
+            logger.info("Enqueued horror story Job #%d after jitter.", job_id)
+        else:
+            job_id = await self.worker.enqueue_auto_scan(source=f"cron_{scheduled_hour:02d}h")
+            logger.info("Enqueued auto-scan Job #%d after jitter.", job_id)
 

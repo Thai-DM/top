@@ -19,17 +19,19 @@ from app.database import (
     create_job,
     get_job,
     mark_product_processed,
+    mark_story_used,
     update_job,
 )
 from app.services.ai_planner import generate_product_plan
-from app.services.flow_worker import generate_hero_video
+from app.services.flow_worker import generate_hero_video, generate_story_clips
 from app.services.image_scraper import (
     ScrapedProduct,
     auto_discover_tiktok_products,
     scrape_from_url,
 )
+from app.services.story_planner import generate_story_plan
 from app.services.tiktok_uploader import upload_to_tiktok
-from app.services.video_editor import assemble_final_video
+from app.services.video_editor import assemble_final_video, assemble_story_video
 from app.utils.browser import BrowserAutomationError
 
 logger = logging.getLogger(__name__)
@@ -39,7 +41,7 @@ logger = logging.getLogger(__name__)
 class JobTask:
     """In-memory queue item for the background pipeline worker."""
 
-    kind: str  # "auto_scan" | "url" | "album" | "upload_approved"
+    kind: str  # "auto_scan" | "url" | "album" | "story" | "upload_approved"
     source: str
     url: Optional[str] = None
     image_paths: List[Path] = field(default_factory=list)
@@ -80,6 +82,22 @@ class PipelineWorker:
     async def enqueue_auto_scan(self, source: str = "auto_scheduler") -> int:
         job_id = await create_job(source=source, status="queued")
         await self.queue.put(JobTask(kind="auto_scan", source=source, job_id=job_id))
+        return job_id
+
+    async def enqueue_story(self, topic_hint: str = "", source: str = "story_auto") -> int:
+        job_id = await create_job(
+            source=source,
+            product_name=topic_hint or "Truyện kinh dị tự động",
+            status="queued",
+        )
+        await self.queue.put(
+            JobTask(
+                kind="story",
+                source=source,
+                product_name_hint=topic_hint,
+                job_id=job_id,
+            )
+        )
         return job_id
 
     async def enqueue_url(self, url: str) -> int:
@@ -185,6 +203,8 @@ class PipelineWorker:
             try:
                 if task.kind == "upload_approved":
                     await self._handle_approved_upload(task)
+                elif task.kind == "story":
+                    await self._handle_story_pipeline(task)
                 else:
                     await self._handle_full_pipeline(task)
             except Exception as exc:
@@ -200,6 +220,100 @@ class PipelineWorker:
             finally:
                 self.current_job_id = None
                 self.queue.task_done()
+
+    @staticmethod
+    def _build_approval_keyboard(job_id: int) -> InlineKeyboardMarkup:
+        return InlineKeyboardMarkup(
+            inline_keyboard=[
+                [
+                    InlineKeyboardButton(
+                        text="✅ Đăng ngay (Post)",
+                        callback_data=f"approve_post:{job_id}",
+                    ),
+                    InlineKeyboardButton(
+                        text="📝 Lưu nháp (Draft)",
+                        callback_data=f"approve_draft:{job_id}",
+                    ),
+                ],
+                [
+                    InlineKeyboardButton(
+                        text="❌ Hủy bỏ",
+                        callback_data=f"reject_job:{job_id}",
+                    )
+                ],
+            ]
+        )
+
+    async def _handle_story_pipeline(self, task: JobTask) -> None:
+        assert task.job_id is not None
+        job_id = task.job_id
+        work_dir = self._job_dir(job_id)
+
+        if settings.publish_mode == PublishMode.AUTO_POST and not await can_post_today():
+            await update_job(
+                job_id,
+                status="skipped_limit",
+                error_message="Đã đạt giới hạn MAX_POSTS_PER_DAY.",
+            )
+            await self._notify_text(
+                f"⏸ Job #{job_id} tạm bỏ qua vì hôm nay đã đạt giới hạn {settings.max_posts_per_day} video."
+            )
+            self._cleanup_job_dir(job_id)
+            return
+
+        await update_job(job_id, status="planning")
+        await self._notify_text(
+            f"👻 Bắt đầu dựng video kể chuyện Job #{job_id} (nguồn: {task.source})..."
+        )
+
+        # Step 1: Story script + scene prompts
+        plan = await generate_story_plan(topic_hint=task.product_name_hint)
+        await update_job(
+            job_id,
+            product_name=plan.title,
+            caption=plan.tiktok_caption,
+            keyword=plan.genre,
+            status="generating_flow",
+        )
+
+        # Step 2: Generate eerie text-to-video scene clips on Google Flow
+        clip_paths = await generate_story_clips(plan.scene_prompts, work_dir)
+
+        # Step 3: Deep male voice + SRT + dark ambient BGM + FFmpeg vertical assembly
+        await update_job(job_id, status="editing_video")
+        final_video_path = await assemble_story_video(
+            clip_paths, plan.voice_script, work_dir
+        )
+        await update_job(job_id, video_path=str(final_video_path))
+        await mark_story_used(plan.story_slug, plan.title, plan.genre)
+
+        mode = settings.publish_mode
+        if mode == PublishMode.APPROVAL:
+            await update_job(job_id, status="waiting_approval")
+            report = (
+                f"👻 Video Kể Truyện Job #{job_id} đã dựng xong (Chờ duyệt)\n"
+                f"• Tên truyện: {plan.title}\n"
+                f"• Thể loại: {plan.genre}\n"
+                f"• Cảnh Flow: {len(clip_paths)} clip\n"
+                f"• Caption: {plan.tiktok_caption}"
+            )
+            await self._send_video_report(
+                final_video_path,
+                report,
+                reply_markup=self._build_approval_keyboard(job_id),
+            )
+            return
+
+        await self._execute_upload_and_cleanup(
+            job_id=job_id,
+            video_path=final_video_path,
+            product_name=plan.title,
+            product_id="",
+            keyword=plan.genre,
+            caption=plan.tiktok_caption,
+            mode=mode,
+            require_cart=False,
+        )
 
     async def _handle_full_pipeline(self, task: JobTask) -> None:
         assert task.job_id is not None
@@ -286,26 +400,6 @@ class PipelineWorker:
         mode = settings.publish_mode
         if mode == PublishMode.APPROVAL:
             await update_job(job_id, status="waiting_approval")
-            keyboard = InlineKeyboardMarkup(
-                inline_keyboard=[
-                    [
-                        InlineKeyboardButton(
-                            text="✅ Đăng ngay (Post)",
-                            callback_data=f"approve_post:{job_id}",
-                        ),
-                        InlineKeyboardButton(
-                            text="📝 Lưu nháp (Draft)",
-                            callback_data=f"approve_draft:{job_id}",
-                        ),
-                    ],
-                    [
-                        InlineKeyboardButton(
-                            text="❌ Hủy bỏ",
-                            callback_data=f"reject_job:{job_id}",
-                        )
-                    ],
-                ]
-            )
             report = (
                 f"🎬 Video Job #{job_id} đã dựng xong (Chờ duyệt)\n"
                 f"• Sản phẩm: {plan.product_name}\n"
@@ -313,7 +407,11 @@ class PipelineWorker:
                 f"• Từ khóa giỏ hàng: {plan.tiktok_keyword}\n"
                 f"• Caption: {plan.tiktok_caption}"
             )
-            await self._send_video_report(final_video_path, report, reply_markup=keyboard)
+            await self._send_video_report(
+                final_video_path,
+                report,
+                reply_markup=self._build_approval_keyboard(job_id),
+            )
             return
 
         # AUTO_POST or AUTO_DRAFT
@@ -348,6 +446,7 @@ class PipelineWorker:
         else:
             mode_to_run = task.target_mode
 
+        is_story = str(job.get("source") or "").startswith("story")
         await self._execute_upload_and_cleanup(
             job_id=task.job_id,
             video_path=video_path,
@@ -356,6 +455,7 @@ class PipelineWorker:
             keyword=job.get("keyword") or "",
             caption=job.get("caption") or "",
             mode=mode_to_run,
+            require_cart=not is_story,
         )
 
     async def _execute_upload_and_cleanup(
@@ -367,6 +467,7 @@ class PipelineWorker:
         keyword: str,
         caption: str,
         mode: PublishMode,
+        require_cart: bool = True,
     ) -> None:
         work_dir = self._job_dir(job_id)
         await update_job(job_id, status="uploading")
@@ -378,26 +479,34 @@ class PipelineWorker:
             keyword=keyword,
             publish_mode=mode,
             work_dir=work_dir,
+            require_cart=require_cart,
         )
         await update_job(job_id, status=result.status)
 
-        if result.screenshot_path and not result.cart_attached:
+        if result.screenshot_path and require_cart and not result.cart_attached:
             await self._notify_screenshot(
                 result.screenshot_path,
                 f"⚠️ Job #{job_id} ({product_name})\n{result.message}",
             )
 
-        cart_text = "Đã gắn giỏ hàng ✅" if result.cart_attached else "KHÔNG gắn được giỏ ⚠️ (Ép lưu nháp)"
+        if not require_cart:
+            cart_text = "Kể chuyện (Không gắn giỏ hàng) 👻"
+        elif result.cart_attached:
+            cart_text = "Đã gắn giỏ hàng ✅"
+        else:
+            cart_text = "KHÔNG gắn được giỏ ⚠️ (Ép lưu nháp)"
+
         status_label = {
             "posted": "Đã đăng công khai 🚀",
             "draft": "Đã lưu bản nháp 📝",
             "draft_fallback": "Đã ép lưu bản nháp (An toàn) 🛡️",
         }.get(result.status, result.status)
 
+        item_label = "Truyện" if not require_cart else "Sản phẩm"
         report = (
             f"✅ Hoàn tất Job #{job_id}\n"
-            f"• Sản phẩm: {product_name}\n"
-            f"• Trạng thái giỏ hàng: {cart_text}\n"
+            f"• {item_label}: {product_name}\n"
+            f"• Chế độ: {cart_text}\n"
             f"• Trạng thái đăng: {status_label}\n"
             f"• Chi tiết: {result.message}"
         )
