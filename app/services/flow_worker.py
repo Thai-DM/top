@@ -327,12 +327,22 @@ async def _return_to_project_chat(page: Page) -> bool:
     """Return from /edit/<id> back to project chat view keeping the current story thread."""
     if "/edit/" in page.url:
         clicked_back = await click_first(page, GoogleFlowSelectors.AGENT_BACK_BUTTON, timeout_ms=3000)
-        if not clicked_back:
+        if clicked_back:
+            await page.wait_for_timeout(1800)
+        if "/edit/" in page.url:
             try:
                 await page.go_back(wait_until="domcontentloaded", timeout=15000)
+                await page.wait_for_timeout(1500)
             except Exception:
                 pass
-        await page.wait_for_timeout(1500)
+        if "/edit/" in page.url:
+            await page.goto(
+                settings.flow_project_url, wait_until="domcontentloaded", timeout=30000
+            )
+            await page.wait_for_timeout(2000)
+
+    if "/edit/" in page.url:
+        return False
 
     prompt_box = await find_first(
         page, GoogleFlowSelectors.PROMPT_INPUT, timeout_ms=5000, visible=True
@@ -348,6 +358,7 @@ async def _generate_clip_on_open_page(
     output_video_path: Path,
     work_dir: Path,
     selected_model: Optional[str],
+    duration_hint: str = "",
 ) -> Path:
     """Submit a single generation prompt on an already-open Flow project page and download MP4."""
     if hero_image_path is not None:
@@ -380,7 +391,7 @@ async def _generate_clip_on_open_page(
         )
     else:
         prompt_to_send = (
-            f"Generate a 9:16 vertical video using your default video model {source_hint}"
+            f"Generate a {duration_hint}9:16 vertical video using your default video model {source_hint}"
             f"immediately without asking confirmation: {flow_prompt}"
         )
 
@@ -526,6 +537,7 @@ async def _run_flow_once(
     flow_prompt: str,
     output_video_path: Path,
     work_dir: Path,
+    duration_hint: str = "",
 ) -> Path:
     if not settings.google_flow_session_path.exists():
         raise BrowserAutomationError(
@@ -539,7 +551,14 @@ async def _run_flow_once(
             page, work_dir, use_image_mode=(hero_image_path is not None)
         )
         return await _generate_clip_on_open_page(
-            context, page, hero_image_path, flow_prompt, output_video_path, work_dir, selected_model
+            context,
+            page,
+            hero_image_path,
+            flow_prompt,
+            output_video_path,
+            work_dir,
+            selected_model,
+            duration_hint=duration_hint,
         )
 
 
@@ -614,7 +633,14 @@ async def generate_story_clips(
                 try:
                     logger.info("Flow story scene %d/%d (shared character session)", idx, len(prompts))
                     await _generate_clip_on_open_page(
-                        context, page, None, scene_prompt, out_path, work_dir, selected_model
+                        context,
+                        page,
+                        None,
+                        scene_prompt,
+                        out_path,
+                        work_dir,
+                        selected_model,
+                        duration_hint="12-second ",
                     )
                     clips.append(out_path)
                     if idx < len(prompts):
@@ -638,7 +664,9 @@ async def generate_story_clips(
         for attempt in range(1, 3):
             try:
                 logger.info("Flow story scene %d/%d (fallback attempt %d/2)", idx, len(prompts), attempt)
-                await _run_flow_once(None, scene_prompt, out_path, work_dir)
+                await _run_flow_once(
+                    None, scene_prompt, out_path, work_dir, duration_hint="12-second "
+                )
                 clips.append(out_path)
                 clip_ok = True
                 break

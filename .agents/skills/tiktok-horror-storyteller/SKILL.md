@@ -11,12 +11,12 @@ Skill này tự động hóa trọn gói quy trình sản xuất **2 video kể 
 
 1. **Tự tìm kiếm chủ đề, sinh kịch bản & Prompt không trùng lặp** ([story_planner.py](../../../app/services/story_planner.py))
    - Tự động tìm kiếm truyền thuyết đô thị, chuyện ma dân gian và bí ẩn thực tế trên web (Wikipedia tiếng Việt API — không cần API key, không dính CAPTCHA), kết hợp Gemini 2.5 Flash (nếu có `GEMINI_API_KEY`) hoặc kho truyện nội bộ dự phòng, đối chiếu bảng SQLite `story_history` (`story_slug`) để không bao giờ lặp lại truyện đã làm.
-   - Cấu trúc 4 hồi chuẩn `@hlkinhdi` (40–50 giây): Xem chi tiết công thức viết kịch bản và quy tắc né từ khóa nhạy cảm trong [story_prompts.md](references/story_prompts.md).
-2. **Tạo video nền u tối bằng Google Flow** ([flow_worker.py](../../../app/services/flow_worker.py))
-   - Gọi `generate_story_clips()` ở chế độ **Text-to-Video** (không cần ảnh đầu vào), model **Veo 3.1 - Fast**, khung 9:16, sinh tối đa `STORY_FLOW_CLIPS` (mặc định `2` clip ~8s mỗi clip).
+   - Cấu trúc 6 hồi chuẩn `@hlkinhdi` (62–72 giây, có kết trọn vẹn): Xem chi tiết công thức viết kịch bản và phong cách vẽ 2D cartoon trong [story_prompts.md](references/story_prompts.md).
+2. **Tạo 6 cảnh hoạt hình 2D nối tiếp bằng Google Flow** ([flow_worker.py](../../../app/services/flow_worker.py))
+   - Gọi `generate_story_clips()` trong **1 phiên chat duy nhất** (`STORY_FLOW_CLIPS=6`, khung 9:16, giữ đồng nhất tạo hình nhân vật 2D Chibi-horror qua `character_bible`, yêu cầu `12-second` với `Omni 1.2 Flash` hoặc model mặc định trên tài khoản).
 3. **Lồng tiếng nam trầm, BGM & Dựng video FFmpeg** ([video_editor.py](../../../app/services/video_editor.py))
-   - Gọi `assemble_story_video()`: tạo voice `edge-tts` giọng `vi-VN-NamMinhNeural` (`pitch=-8Hz`) và phụ đề `.srt`.
-   - Ghép luân phiên các clip Flow (`slow 1.12x` + xen kẽ `hflip`), chấm màu tối (`eq=contrast=1.12:brightness=-0.05:saturation=0.72,vignette=PI/4`), trộn nhạc nền từ `assets/bgm/` (hoặc dark ambient low-drone tự sinh bằng `aevalsrc`), burn-in SRT ở `MarginV=42` (>= 250px từ đáy), xóa metadata (`-map_metadata -1`).
+   - Gọi `assemble_story_video()`: tạo voice `edge-tts` giọng `vi-VN-NamMinhNeural` (`rate=+4%`, `pitch=-5Hz`) và phụ đề `subtitles.ass` (`1080x1920`, kèm Title Card mở đầu 3s).
+   - Nối 6 cảnh đúng thứ tự 1→6 (không lặp cảnh), thêm vignette đáy tối cho nổi chữ trắng, trộn nhạc nền từ `assets/bgm/` (hoặc dark ambient low-drone tự sinh bằng `aevalsrc`), xóa metadata (`-map_metadata -1`).
 4. **Xuất bản lên TikTok Studio** ([tiktok_uploader.py](../../../app/services/tiktok_uploader.py))
    - Gọi `upload_to_tiktok(..., require_cart=False)` để bỏ qua bước gắn giỏ hàng Affiliate, hỗ trợ `APPROVAL` (duyệt qua Telegram), `AUTO_DRAFT`, hoặc `AUTO_POST`.
 
@@ -27,9 +27,9 @@ Skill này tự động hóa trọn gói quy trình sản xuất **2 video kể 
 ```env
 CONTENT_MODE=STORY
 STORY_GENRE=Dị bản cổ tích, Truyền thuyết đô thị, Tâm linh
-STORY_FLOW_CLIPS=2
+STORY_FLOW_CLIPS=6
 STORY_VOICE=vi-VN-NamMinhNeural
-STORY_VOICE_PITCH=-8Hz
+STORY_VOICE_PITCH=-5Hz
 AUTO_SCAN_ENABLED=true
 AUTO_SCAN_HOURS=9,19
 MAX_POSTS_PER_DAY=2

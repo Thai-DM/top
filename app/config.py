@@ -150,7 +150,7 @@ class Settings:
         ).strip()
     )
     story_flow_clips: int = field(
-        default_factory=lambda: max(1, min(4, _parse_int(os.getenv("STORY_FLOW_CLIPS"), 3)))
+        default_factory=lambda: max(1, min(8, _parse_int(os.getenv("STORY_FLOW_CLIPS"), 6)))
     )
     story_voice: str = field(
         default_factory=lambda: os.getenv("STORY_VOICE", "vi-VN-NamMinhNeural").strip()

@@ -165,6 +165,78 @@ def _build_holo_ass_from_events(
     return header + "\n".join(events_lines) + "\n"
 
 
+async def _generate_http_tts_fallback(
+    voice_script: str, voice_path: Path, deep_male: bool = False
+) -> None:
+    """Fallback Vietnamese TTS via HTTP chunks + FFmpeg pitch shift if Edge-TTS stalls."""
+    import httpx
+
+    sentences = [s.strip() for s in re.split(r"(?<=[,.!?])\s+", voice_script.strip()) if s.strip()]
+    chunks: List[str] = []
+    cur = ""
+    for sent in sentences:
+        if cur and len(cur) + 1 + len(sent) > 175:
+            chunks.append(cur)
+            cur = sent
+        else:
+            cur = f"{cur} {sent}".strip()
+    if cur:
+        chunks.append(cur)
+    if not chunks:
+        chunks = [voice_script.strip()[:175]]
+
+    raw_mp3 = voice_path.with_name("raw_tts_fallback.mp3")
+    async with httpx.AsyncClient(
+        timeout=15.0,
+        headers={"User-Agent": "Mozilla/5.0"},
+    ) as client:
+        with raw_mp3.open("wb") as out_f:
+            for chunk in chunks:
+                resp = await client.get(
+                    "https://translate.google.com/translate_tts",
+                    params={"ie": "UTF-8", "tl": "vi", "client": "tw-ob", "q": chunk},
+                )
+                resp.raise_for_status()
+                out_f.write(resp.content)
+
+    def _transcode_sync() -> None:
+        if deep_male:
+            probe_cmd = [
+                "ffprobe",
+                "-v",
+                "quiet",
+                "-print_format",
+                "json",
+                "-show_streams",
+                str(raw_mp3),
+            ]
+            res = subprocess.run(probe_cmd, capture_output=True, text=True, check=True)
+            streams = json.loads(res.stdout).get("streams", [])
+            sr = int(streams[0].get("sample_rate", 24000)) if streams else 24000
+            shifted_sr = int(sr * 0.85)
+            af = f"asetrate={shifted_sr},aresample=44100,atempo=1.18"
+        else:
+            af = "aresample=44100"
+
+        cmd = [
+            "ffmpeg",
+            "-y",
+            "-i",
+            str(raw_mp3),
+            "-af",
+            af,
+            "-c:a",
+            "libmp3lame",
+            "-b:a",
+            "128k",
+            str(voice_path),
+        ]
+        subprocess.run(cmd, capture_output=True, text=True, check=True)
+        raw_mp3.unlink(missing_ok=True)
+
+    await asyncio.to_thread(_transcode_sync)
+
+
 async def generate_voice_and_srt(
     voice_script: str,
     work_dir: Path,
@@ -180,37 +252,48 @@ async def generate_voice_and_srt(
 
     events: List[Tuple[float, float, str]] = []
     last_exc: Exception | None = None
-    for attempt in range(1, 4):
-        events = []
+
+    async def _stream_tts_once(use_rate: str, use_pitch: str) -> List[Tuple[float, float, str]]:
+        local_events: List[Tuple[float, float, str]] = []
+        communicate = edge_tts.Communicate(
+            text=voice_script.strip(),
+            voice=voice,
+            rate=use_rate,
+            pitch=use_pitch,
+            boundary="WordBoundary",
+        )
+        with voice_path.open("wb") as audio_file:
+            async for chunk in communicate.stream():
+                chunk_type = chunk.get("type")
+                if chunk_type == "audio":
+                    audio_file.write(chunk["data"])
+                elif chunk_type in ("WordBoundary", "SentenceBoundary"):
+                    offset_sec = float(chunk.get("offset", 0)) / 10_000_000.0
+                    dur_sec = float(chunk.get("duration", 0)) / 10_000_000.0
+                    text = str(chunk.get("text", "")).strip()
+                    if text:
+                        local_events.append((offset_sec, offset_sec + dur_sec, text))
+        return local_events
+
+    for attempt in range(1, 3):
         try:
-            communicate = edge_tts.Communicate(
-                text=voice_script.strip(),
-                voice=voice,
-                rate=rate,
-                pitch=pitch,
-                boundary="WordBoundary",
+            cur_rate = "+4%" if attempt == 2 else rate
+            cur_pitch = "+0Hz" if attempt == 2 else pitch
+            events = await asyncio.wait_for(
+                _stream_tts_once(cur_rate, cur_pitch), timeout=18.0
             )
-            with voice_path.open("wb") as audio_file:
-                async for chunk in communicate.stream():
-                    chunk_type = chunk.get("type")
-                    if chunk_type == "audio":
-                        audio_file.write(chunk["data"])
-                    elif chunk_type in ("WordBoundary", "SentenceBoundary"):
-                        offset_sec = float(chunk.get("offset", 0)) / 10_000_000.0
-                        dur_sec = float(chunk.get("duration", 0)) / 10_000_000.0
-                        text = str(chunk.get("text", "")).strip()
-                        if text:
-                            events.append((offset_sec, offset_sec + dur_sec, text))
             if voice_path.exists() and voice_path.stat().st_size > 0:
                 last_exc = None
                 break
         except Exception as exc:
             last_exc = exc
-            logger.warning("Edge-TTS attempt %d/3 failed (%s); retrying...", attempt, exc)
-            await asyncio.sleep(2 * attempt)
+            logger.warning("Edge-TTS attempt %d/2 failed (%s); retrying...", attempt, type(exc).__name__)
+            await asyncio.sleep(1.5 * attempt)
 
     if last_exc is not None:
-        raise last_exc
+        logger.warning("Edge-TTS unavailable (%s); using HTTP TTS fallback.", type(last_exc).__name__)
+        await _generate_http_tts_fallback(voice_script, voice_path, deep_male=("NamMinh" in voice))
+        events = []
 
     audio_duration = await asyncio.to_thread(_probe_duration, voice_path)
     if ass_title is not None:
@@ -402,26 +485,17 @@ def _render_story_video_sync(
     if not clip_paths:
         raise ValueError("Cần ít nhất 1 video scene để dựng video kể chuyện.")
 
-    target_dur = max(4.0, audio_duration + 0.4)
+    target_dur = max(4.0, audio_duration + 0.5)
     clip_durations = [max(2.0, _probe_duration(p)) for p in clip_paths]
-    slow_factor = 1.15  # Slight slow-motion for eerie cinematic tension
 
-    # Chronological story-beat scheduling:
-    # Keep Scene 1 at the start, Scene 2 in the middle, Scene 3 at the climax (never shuffle out of story order)
-    per_scene_target = target_dur / len(clip_paths)
-    scheduled_entries: List[Tuple[Path, bool]] = []
-    for clip_path, raw_dur in zip(clip_paths, clip_durations):
-        seg_dur = raw_dur * slow_factor
-        repeats = max(1, int(-(-per_scene_target // seg_dur)))  # ceil division
-        repeats = min(repeats, 4)
-        for rep_idx in range(repeats):
-            scheduled_entries.append((clip_path, rep_idx % 2 == 1))
-
+    # Strict 1-pass chronological story alignment:
+    # Play Scene 1 -> Scene 2 -> ... -> Scene N strictly once in story order without looping back.
+    slot_dur = target_dur / len(clip_paths)
     cmd: List[str] = ["ffmpeg", "-y"]
-    for clip, _ in scheduled_entries:
+    for clip in clip_paths:
         cmd.extend(["-i", str(clip)])
 
-    voice_idx = len(scheduled_entries)
+    voice_idx = len(clip_paths)
     cmd.extend(["-i", str(voice_path)])
 
     bgm_idx: int | None = None
@@ -431,14 +505,18 @@ def _render_story_video_sync(
 
     filter_parts: List[str] = []
     concat_labels: List[str] = []
-    for i, (_, flip_repeat) in enumerate(scheduled_entries):
-        # Slight horizontal flip only on repeated extension beats within the same scene
-        flip_filter = ",hflip" if flip_repeat else ""
+    for i, raw_dur in enumerate(clip_durations):
+        # Gentle slow-motion up to 1.35x; if a clip is still shorter than its beat slot, smoothly hold final frame
+        pts_factor = min(1.35, max(1.0, slot_dur / raw_dur))
+        stretched_dur = raw_dur * pts_factor
+        pad_dur = max(0.0, (slot_dur - stretched_dur) + 0.15)
+        tpad_filter = f",tpad=stop_mode=clone:stop_duration={pad_dur:.3f}" if pad_dur > 0.05 else ""
         filter_parts.append(
-            f"[{i}:v]setpts={slow_factor:.2f}*PTS,"
+            f"[{i}:v]setpts={pts_factor:.3f}*PTS,"
             f"scale={TARGET_WIDTH}:{TARGET_HEIGHT}:force_original_aspect_ratio=increase,"
-            f"crop={TARGET_WIDTH}:{TARGET_HEIGHT}{flip_filter},"
-            f"fps={TARGET_FPS},setsar=1,format=yuv420p[sv{i}]"
+            f"crop={TARGET_WIDTH}:{TARGET_HEIGHT},"
+            f"fps={TARGET_FPS}{tpad_filter},trim=duration={slot_dur:.3f},setpts=PTS-STARTPTS,"
+            f"setsar=1,format=yuv420p[sv{i}]"
         )
         concat_labels.append(f"[sv{i}]")
 

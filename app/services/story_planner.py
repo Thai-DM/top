@@ -33,19 +33,19 @@ class StoryPlan(BaseModel):
     genre: str = Field(description="Thể loại: Dị bản cổ tích / Truyền thuyết đô thị / Tâm linh.")
     voice_script: str = Field(
         description=(
-            "Kịch bản kể chuyện kinh dị tiếng Việt 115-155 chữ (~40-50s đọc chậm trầm) có nhân vật cụ thể hành động theo từng cảnh, "
-            "không markdown/emoji, gồm Hook 3s gây tò mò -> Nhân vật gặp biến cố -> Cao trào đối mặt -> Câu kết."
+            "Kịch bản kể chuyện kinh dị tiếng Việt 190-230 chữ (~62-72s đọc tự nhiên) kể theo 6 hồi rõ rệt "
+            "với nhân vật hành động liên tục, không markdown/emoji, và BẮT BUỘC có cái kết trọn vẹn đóng câu chuyện (không cắt lửng)."
         )
     )
     character_bible: str = Field(
         default="",
         description=(
-            "Mô tả ngoại hình cố định bằng tiếng Anh (<35 từ) của các nhân vật chính để giữ đồng nhất xuyên suốt các cảnh trên Google Flow."
+            "Mô tả ngoại hình cố định bằng tiếng Anh (<35 từ) của các nhân vật chính để giữ đồng nhất xuyên suốt 6 cảnh trên Google Flow."
         ),
     )
     scene_prompts: List[str] = Field(
         description=(
-            "3-4 English dark cinematic 9:16 visual prompts (<38 words each) showing the characters acting out each story beat, NO explicit gore."
+            "Exactly 6 sequential English 2D cartoon horror 9:16 prompts (<38 words each) matching each of the 6 narration beats in order, NO explicit gore."
         )
     )
     tiktok_caption: str = Field(
@@ -61,11 +61,11 @@ _HOLO_ART_STYLE = (
 
 _STORY_SYSTEM_PROMPT = (
     "Bạn là biên kịch kênh TikTok Holo - Kinh Dị / Holo Bịa Chuyện (@hlkinhdi).\n"
-    "Hãy sáng tác 1 câu chuyện ngắn kể ở NGÔI THỨ NHẤT ('tôi', 'bà tôi', 'mẹ tôi'...) cực kỳ đời thường nhưng rợn người:\n"
-    "1. voice_script: Dài 120-155 chữ, câu văn ngắn gọn tự nhiên, xen 1-2 câu thoại nhân vật bí ẩn và kết thúc bằng cú twist vòng lặp lạnh gáy. "
-    "3 giây đầu phải có Hook gây tò mò ngay lập tức. Không dùng emoji, dấu sao hay markdown.\n"
-    "2. character_bible: Mô tả ngoại hình cố định của nhân vật chính và thực thể bí ẩn theo phong cách HOẠT HÌNH 2D CHIBI-HORROR VIỆT NAM bằng tiếng Anh (<35 từ, VD: 'A round-headed 2D cartoon Vietnamese child/youth with dark eye circles in simple rural clothes, and a shadowy veiled figure in a conical hat').\n"
-    "3. scene_prompts: 3-4 cảnh tiếng Anh liên tiếp (<38 từ/cảnh) theo đúng trình tự câu chuyện trong phong cách 2D flat vector cartoon horror (clean black ink outlines, muted folk colors), mỗi cảnh có nhân vật hành động rõ ràng. Tuyệt đối không mô tả máu me lộ liễu.\n"
+    "Hãy sáng tác 1 câu chuyện kinh dị dài TẦM 62-72 GIÂY kể ở NGÔI THỨ NHẤT ('tôi', 'bà tôi', 'mẹ tôi'...) cực kỳ đời thường nhưng rợn người:\n"
+    "1. voice_script: Dài 195-230 chữ, chia làm 6 đoạn mạch lạc nối tiếp nhau: "
+    "(1) Mở đầu & quy tắc cấm kỵ -> (2) Bối cảnh nhân vật -> (3) Dấu hiệu lạ xuất hiện -> (4) Nhân vật phá luật & đụng độ thực thể kèm lời thoại -> (5) Sự thật rùng mình sáng hôm sau -> (6) Cái kết hoàn chỉnh khép câu chuyện (TUYỆT ĐỐI KHÔNG cắt cụt hay nói 'xem phần sau'). Không dùng emoji, dấu sao hay markdown.\n"
+    "2. character_bible: Mô tả ngoại hình cố định của nhân vật chính và thực thể bí ẩn theo phong cách HOẠT HÌNH 2D CHIBI-HORROR VIỆT NAM bằng tiếng Anh (<35 từ).\n"
+    "3. scene_prompts: ĐÚNG 6 cảnh tiếng Anh liên tiếp (<38 từ/cảnh) khớp 1-1 với 6 đoạn của voice_script theo phong cách 2D flat vector cartoon horror (clean black ink outlines, muted folk colors), mỗi cảnh nhân vật phải thực hiện đúng hành động đang kể. Không mô tả máu me lộ liễu.\n"
     "4. tiktok_caption: Dưới 150 ký tự, có 4-5 hashtag như #kechuyenkinhdi #holoki #tamlinh #chuyenma #xuhuong."
 )
 
@@ -76,245 +76,185 @@ _CURATED_STORIES: List[Dict[str, object]] = [
         "slug": "di-ban-tam-cam-chiec-khung-cui",
         "title": "Dị bản Tấm Cám: Tiếng khung cửi nửa đêm",
         "genre": "Dị bản cổ tích",
-        "character_bible": "A trembling young palace guard in dark traditional tunic holding an oil lamp, and a slender woman in brown rustic tunic with long black hair sitting at an antique wooden loom",
+        "character_bible": "A round-headed 2D cartoon palace guard in dark tunic holding an oil lamp, and a pale 2D cartoon woman in brown rustic tunic with long black hair at an antique loom",
         "script": (
-            "Bạn nghĩ Tấm Cám kết thúc bằng hạnh phúc? Dị bản truyền miệng cổ xưa lại kể một cái kết lạnh người hơn nhiều. "
-            "Sau ngày Cám biến mất, người hầu trong cung thường nghe tiếng khung cửi kẽo kẹt phát ra từ gian nhà kho khóa kín mỗi canh ba. "
-            "Ai đi ngang cũng thấy một bóng áo nâu đứng quay lưng, miệt mài dệt từng sợi tơ trắng muốt dưới ánh đèn dầu leo lét. "
-            "Điều kỳ lạ là những tấm lụa dệt xong luôn thoang thoảng mùi bùn ao và không bao giờ dính bụi. "
-            "Một đêm trăng khuyết, viên thị vệ tò mò hé cửa nhìn vào, bỗng thấy bóng người kia từ từ quay cổ lại, "
-            "khuôn mặt không hề có mắt mà chỉ mỉm cười thì thầm: Chị ơi, áo mới của chị dệt gần xong rồi. "
-            "Theo dõi kênh để nghe tiếp phần dị bản chưa từng được ghi trong sách."
+            "Bạn nghĩ truyện Tấm Cám kết thúc bằng hạnh phúc? Dị bản truyền miệng cổ xưa lại kể một cái kết lạnh người hơn rất nhiều. "
+            "Tôi từng nghe ông nội kể lại câu chuyện về gian nhà kho khóa kín cuối hoàng cung cũ mà không một ai dám bén mảng tới sau giờ Tý. "
+            "Sau ngày Cám biến mất không rõ tung tích, đám người hầu đi trực đêm thường nghe tiếng khung cửi kẽo kẹt vang lên đều đặn mỗi canh ba. "
+            "Ai liều mình nhìn qua khe gỗ cũng thấy một bóng áo nâu ngồi quay lưng, miệt mài dệt từng sợi tơ trắng muốt dưới ánh đèn dầu leo lét. "
+            "Điều kỳ lạ là những tấm lụa dệt xong luôn ẩm lạnh mùi bùn ao, sờ vào thấy trơn tuột như nước giếng sâu và không bao giờ bám một hạt bụi. "
+            "Một đêm trăng khuyết, viên thị vệ trẻ đánh liều hé cửa gỗ bước vào kiểm tra chiếc khung cửi đặt giữa phòng. "
+            "Ngay khoảnh khắc ngọn đèn soi tới, bóng áo nâu từ từ dừng tay, ngoái cổ lại với khuôn mặt không có mắt mà chỉ mỉm cười thì thầm: Chị ơi, áo mới của chị dệt xong rồi. "
+            "Viên thị vệ hoảng hốt chạy ra gọi người phá khóa, nhưng khi cánh cửa bật mở, cả gian phòng trống rỗng chỉ còn lại một dải lụa trắng vắt ngang khung gỗ."
         ),
         "scenes": [
-            "A young Vietnamese palace guard in dark tunic holding a flickering oil lamp walking cautiously down a misty ancient wooden corridor at midnight, dark folklore cinema, 9:16 vertical",
-            "Through a half-open wooden door, the guard peeks at a shadowy woman in brown traditional tunic sitting with her back turned weaving white silk at an antique loom in dim candlelight, 9:16 vertical",
-            "Close shot of the woman in brown tunic slowly turning her head over her shoulder toward the camera in moonlight as her dark hair hides her eyes, eerie psychological horror, 9:16 vertical",
-            "The terrified guard stepping backward into dark fog dropping his flickering lantern as the wooden door slowly swings shut, suspenseful dark fantasy, 9:16 vertical",
+            "2D cartoon palace guard in dark tunic holding a flickering oil lamp walking down an old misty wooden palace corridor at night, 9:16 vertical",
+            "2D cartoon shot outside a locked wooden storehouse door as faint warm light and spooky musical wisps seep through the door crack, 9:16 vertical",
+            "Through the half-open wooden door, a 2D cartoon woman in brown rustic tunic sits facing away weaving white silk on a wooden loom, 9:16 vertical",
+            "Close 2D cartoon shot of the pale woman in brown tunic slowly turning her head over her shoulder toward the wide-eyed guard in candlelight, 9:16 vertical",
+            "The panicked 2D cartoon guard backing out into the dark courtyard dropping his oil lamp as shadows swirl inside the storehouse, 9:16 vertical",
+            "Wide 2D cartoon ending shot of the empty open storehouse in pale moonlight with only a long pale white silk ribbon draped across the silent wooden loom, 9:16 vertical",
         ],
     },
     {
         "slug": "truyen-thuyet-ba-tam-thuoc-ngo-vang",
         "title": "Bà Tám Thước ở con hẻm cuối làng",
         "genre": "Truyền thuyết đô thị",
-        "character_bible": "A young Vietnamese man in a dark jacket walking home late at night, and an unnaturally tall slender ghostly woman in a long white dress and wide straw hat hiding her face",
+        "character_bible": "A round-headed 2D cartoon Vietnamese boy in dark rural clothes, and an unnaturally tall slender 2D cartoon woman in long white dress and wide straw hat",
         "script": (
-            "Nếu nửa đêm bạn nghe thấy tiếng cười trầm đục vang lên từ trên cao ngang mái nhà, tuyệt đối đừng ngước lên nhìn. "
-            "Tương truyền ở những vùng quê hẻo lánh có một bóng hình cao hơn hai mét rưỡi, mặc áo trắng dài lê thê và đội chiếc nón rộng vành che kín mặt. "
-            "Bà ta chỉ xuất hiện sau mười một giờ đêm bên những bức tường rào cũ kỹ, đứng im lìm không nhúc nhích như một cái cây khô. "
-            "Kỳ quái nhất là khi người đi đường vô tình chạm mắt, ngày hôm sau họ sẽ liên tục nghe tiếng bước chân chậm rãi đi vòng quanh nhà mình suốt bảy đêm liền. "
-            "Đêm thứ bảy, tiếng bước chân dừng hẳn ngay trước cửa sổ phòng ngủ, kèm theo tiếng gõ nhẹ ba nhịp. "
-            "Bình luận con số bạn sợ nhất lúc nửa đêm và theo dõi kênh để nghe phần giải mã."
+            "Hồi nhỏ ở quê, bà nội tôi luôn dặn nếu nửa đêm nghe tiếng cười trầm đục trên cao ngang mái nhà thì tuyệt đối đừng ngước lên nhìn. "
+            "Con hẻm đất dẫn vào nhà tôi hai bên toàn tường gạch cũ rêu phong, đêm xuống vắng ngắt chẳng có lấy một bóng đèn. "
+            "Tương truyền vùng ấy có bóng dáng một người đàn bà cao hơn hai mét rưỡi, mặc áo trắng dài lê thê và đội chiếc nón rộng vành che kín khuôn mặt. "
+            "Đêm hôm đó đi học thêm về muộn, tôi nghe tiếng cười khẽ phát ra ngay trên đỉnh tường rào nhưng vẫn ngây thơ ngẩng đầu tìm kiếm giữa màn sương đặc quánh. "
+            "Dưới ánh trăng mờ, một bóng hình cao lêu nghêu đứng im lìm sau hàng dâm bụt, gục đầu nhìn thẳng xuống chỗ tôi đang đứng không chớp mắt. "
+            "Tôi vắt chân lên cổ chạy thẳng vào buồng đóng chặt cửa sổ, nhưng suốt bảy đêm liền vẫn nghe tiếng bước chân chậm rãi đi vòng quanh vách nhà. "
+            "Đến tận sáng ngày thứ tám, sau khi bà tôi thắp hương khấn vái ngoài cổng và treo cành dâu trước cửa sổ, tiếng bước chân ấy mới chịu biến mất vĩnh viễn khỏi con hẻm nhỏ."
         ),
         "scenes": [
-            "A young Vietnamese man in a dark jacket walking alone down a misty deserted village alley under dim yellow streetlight at midnight, analog horror atmosphere, 9:16 vertical",
-            "Low angle shot of the man freezing and looking up in shock as an unnaturally tall slender woman in a long white robe and wide hat stands silently behind an old moss wall, 9:16 vertical",
-            "The young man hiding inside his dark bedroom peering nervously through curtained glass while a faint tall white silhouette passes slowly outside in moonlight, 9:16 vertical",
-            "Close shot of the panicked young man staring at the dark bedroom window as three soft shadows fall across the curtains in mist, suspenseful horror, 9:16 vertical",
+            "2D cartoon Vietnamese boy in dark clothes walking home alone down a quiet rural dirt lane flanked by mossy brick walls at dusk, 9:16 vertical",
+            "2D cartoon boy pausing nervously mid-lane looking up toward dark tree branches overhanging the wall under pale moonlight, 9:16 vertical",
+            "Low angle 2D cartoon shot revealing an unnaturally tall slender woman in long white robe and wide straw hat peeking over the hedge at the frozen boy, 9:16 vertical",
+            "2D cartoon boy sprinting back through the bamboo gate shutting it tightly as dark fog rolls down the empty lane behind him, 9:16 vertical",
+            "Inside a dim bedroom, the 2D cartoon boy hides under a blanket while a tall white silhouette passes outside the barred wooden window, 9:16 vertical",
+            "Morning sunlight in 2D cartoon village courtyard showing an elderly woman tying a green mulberry branch at the bedroom window while the relieved boy watches, 9:16 vertical",
         ],
     },
     {
         "slug": "thang-may-luc-ba-gio-sang",
         "title": "Tầng không tồn tại lúc 3 giờ sáng",
         "genre": "Truyền thuyết đô thị",
-        "character_bible": "Minh, a tired 25-year-old Vietnamese office worker in a dark coat carrying a backpack, and a pale eerie woman silhouette in a white coat standing in a dark hallway",
+        "character_bible": "Minh, a round-headed 2D cartoon young Vietnamese man in dark hoodie with backpack, and a pale 2D cartoon ghostly woman in white coat",
         "script": (
-            "Ở khu chung cư cũ cuối quận, bảo vệ luôn dán một tờ giấy nhỏ nhắc cư dân không đi thang máy một mình sau hai giờ sáng. "
-            "Minh chuyển đến ở tầng chín được ba hôm thì tăng ca về muộn đúng lúc đồng hồ điểm ba giờ kém năm. "
-            "Cậu bấm nút số chín nhưng thang máy lại trôi tuột qua, dừng khựng lại ở một tầng không có số trên bảng điện tử. "
-            "Cánh cửa sắt từ từ trượt mở, hiện ra một hành lang tối om dài hun hút với mùi nhang trầm lạnh buốt. "
-            "Khi Minh vội vàng bấm nút đóng cửa liên tục, từ cuối hành lang vang lên tiếng bước chân chạy dồn dập tiến lại gần. "
-            "Ngay khoảnh khắc cửa khép kín, bảng đèn thang máy chợt nhấp nháy dòng chữ: Vẫn còn một người đang đứng sau lưng bạn. "
-            "Follow kênh để nghe tiếp chuyện gì xảy ra khi cửa mở ở tầng chín."
+            "Ở khu chung cư cũ tôi mới chuyển tới, bác bảo vệ luôn dán mẩu giấy nhỏ nhắc cư dân đừng đi thang máy một mình sau hai giờ sáng. "
+            "Tôi vốn không tin mấy chuyện tâm linh ấy, cho đến tối thứ sáu tuần trước khi tăng ca về tới sảnh lúc gần ba giờ. "
+            "Vừa bước vào buồng thang máy chật hẹp và bấm nút tầng chín, ánh đèn tuýp trên trần bỗng chớp tắt liên hồi rồi lướt qua tầng chín không dừng. "
+            "Chiếc thang trôi thẳng lên cao và dừng khựng lại ở một tầng không hề có số trên bảng điện tử. "
+            "Cánh cửa sắt từ từ trượt mở, để lộ hành lang tối đen dài hun hút cùng bóng một cô gái áo trắng đứng quay lưng ở cuối lối đi. "
+            "Tôi cuống cuồng bấm liên tục nút đóng cửa, nhưng từ cuối hành lang vang lên tiếng bước chân chạy dồn dập tiến sát lại ngay trước khi cửa kịp khép kín. "
+            "Cuối cùng thang máy cũng tụt xuống sảnh tầng một an toàn, và từ hôm sau tôi thà leo bộ chín tầng cầu thang còn hơn bước vào chiếc thang ấy một lần nữa."
         ),
         "scenes": [
-            "Minh, a tired 25-year-old Vietnamese man in a dark coat carrying a backpack, stepping alone into an old flickering apartment elevator at 3am, eerie green tint, 9:16 vertical",
-            "Over-the-shoulder shot of Minh nervously pressing elevator buttons as metal doors slide open onto a pitch-dark misty hallway where a distant pale woman silhouette stands motionless, 9:16 vertical",
-            "Close up of Minh frantically tapping the close-door button with wide frightened eyes while the shadowy figure at the end of the corridor suddenly steps closer, 9:16 vertical",
-            "Elevator doors shutting in dim flickering light as Minh slowly turns around in shock sensing someone standing right behind his shoulder in the dark reflection, 9:16 vertical",
+            "Minh, a tired 2D cartoon Vietnamese young man in dark hoodie and backpack entering an old dim apartment lobby at 3am past a notice paper, 9:16 vertical",
+            "2D cartoon shot inside the old elevator as Minh taps button 9 under flickering green fluorescent light while the digital floor display glitches, 9:16 vertical",
+            "Over-the-shoulder 2D cartoon shot of elevator doors sliding open onto a pitch-dark corridor where a pale woman in white coat stands facing away, 9:16 vertical",
+            "Close 2D cartoon shot of wide-eyed sweating Minh frantically pressing the close button as the pale woman silhouette turns and rushes forward in shadow, 9:16 vertical",
+            "The metal elevator doors slamming shut just in time while a pale hand shadow strikes the glass window from outside, 9:16 vertical",
+            "2D cartoon ending shot of exhausted Minh sitting on the concrete stairs outside at dawn deciding to climb the staircase rather than take the elevator, 9:16 vertical",
         ],
     },
     {
         "slug": "chiec-guong-doi-dien-giuong-ngu",
         "title": "Chiếc gương cũ ở phòng trọ giá rẻ",
         "genre": "Tâm linh",
-        "character_bible": "Lan, a young Vietnamese woman in pale beige pajamas inside a dim vintage bedroom with an antique wooden mirror",
+        "character_bible": "Lan, a round-headed 2D cartoon young Vietnamese woman in beige pajamas inside a dim vintage bedroom with an antique wooden mirror",
         "script": (
-            "Người xưa luôn kiêng kỵ đặt gương soi thẳng vào giường ngủ, nhưng Lan chỉ cười trừ vì nghĩ đó là mê tín. "
-            "Khi thuê được căn phòng trọ rẻ bất ngờ, cô giữ lại luôn chiếc tủ gỗ gắn gương lớn của chủ cũ để tiết kiệm chi phí. "
-            "Ba đêm đầu mọi thứ vẫn yên bình, cho đến đêm thứ tư Lan tỉnh giấc lúc hai giờ sáng vì cảm giác có ai đang nhìn chằm chằm vào mình. "
-            "Mắt nhắm mắt mở nhìn sang chiếc gương đối diện, cô thấy hình ảnh phản chiếu của chính mình đang ngồi thẳng dậy trên giường, dù cơ thể thật của Lan vẫn nằm bất động dưới chăn. "
-            "Cái bóng trong gương chậm rãi nghiêng đầu sang một bên rồi giơ ngón tay ra hiệu im lặng. "
-            "Sáng hôm sau dọn đi, Lan mới hay căn phòng này đã bỏ trống suốt hai năm. Nhấn theo dõi để nghe câu chuyện tiếp theo."
+            "Người xưa luôn kiêng đặt gương soi thẳng vào giường ngủ, nhưng hồi mới lên thành phố tôi chỉ cười trừ vì nghĩ đó là mê tín. "
+            "Thuê được căn phòng trọ rẻ bất ngờ, tôi giữ lại luôn chiếc tủ gỗ cũ có gắn tấm gương lớn đối diện ngay cuối giường. "
+            "Ba đêm đầu mọi thứ vẫn yên bình, cho đến đêm thứ tư tôi giật mình tỉnh giấc lúc hai giờ sáng vì cảm giác có ai đang nhìn chằm chằm vào mình. "
+            "Trong ánh sáng xanh mờ từ ngoài cửa sổ hắt vào, tôi liếc sang tấm gương và chết lặng khi thấy cái bóng của mình đang ngồi thẳng dậy trên giường. "
+            "Cơ thể thật của tôi vẫn đang nằm cứng đờ dưới chăn, còn cái bóng trong gương thì chậm rãi nghiêng đầu rồi giơ ngón tay ra hiệu im lặng. "
+            "Tôi nhắm nghiền mắt trùm kín chăn đến tận khi nghe tiếng gà gáy sáng mới dám bật dậy thu dọn hành lý bỏ chạy. "
+            "Lúc trả chìa khóa cho bà hàng nước đầu hẻm, tôi mới bàng hoàng hay căn phòng ấy đã bỏ trống suốt hai năm vì ai thuê vào cũng dọn đi ngay sau một tuần."
         ),
         "scenes": [
-            "Lan, a young Vietnamese woman in beige pajamas, lying asleep in a dimly lit vintage bedroom facing a tall antique wooden wardrobe mirror under cold blue moonlight, 9:16 vertical",
-            "Lan waking up startled at 2am looking toward the antique mirror, where her own reflection is already sitting upright staring back while she still lies under the blanket, 9:16 vertical",
-            "Close shot of the ghostly reflection inside the antique mirror slowly tilting its head and raising one finger to its lips in silence, eerie psychological horror, 9:16 vertical",
-            "Lan hurrying out into a dim dusty apartment hallway with her suitcase at dawn glancing back at the locked wooden door in fear, moody thriller, 9:16 vertical",
-        ],
-    },
-    {
-        "slug": "di-ban-an-khe-tra-vang",
-        "title": "Dị bản Ăn Khế Trả Vàng: Đảo hoang không có vàng",
-        "genre": "Dị bản cổ tích",
-        "character_bible": "A greedy middle-aged Vietnamese villager in brown traditional clothes carrying a huge cloth sack, and an enormous shadowy mythical raven-like bird in thick ocean mist",
-        "script": (
-            "Câu chuyện Ăn Khế Trả Vàng ai cũng thuộc lòng, nhưng ít ai tự hỏi vì sao con chim khổng lồ lại tốt bụng đến thế. "
-            "Trong dị bản dân gian vùng biển, hòn đảo ngoài khơi không hề chứa châu báu tự nhiên mà là nơi tích tụ của cải từ những con tàu đắm mất tích. "
-            "Con chim lạ thực chất đang tìm người thay thế mình gánh giữ lời nguyền trông coi kho báu giữa đại dương mù sương. "
-            "Người em chỉ lấy một túi nhỏ nên thoát kiếp, còn người anh vì may túi mười hai gang quá nặng đã khiến con chim sải cánh đúng vào vùng xoáy nước đen ngòm. "
-            "Người dân chài kể lại rằng đến những đêm giông bão, người ta vẫn thấy một người đàn ông ôm chặt chiếc túi vải rách ngồi trên mỏm đá giữa biển, "
-            "miệng lẩm bẩm đếm từng đồng tiền vàng đã hóa thành sỏi đá lạnh lẽo. Follow kênh để khám phá thêm dị bản cổ tích."
-        ),
-        "scenes": [
-            "A middle-aged Vietnamese villager in traditional brown clothes holding a large cloth sack looking up at a giant dark silhouette of a mythical bird perched on a starfruit tree in storm twilight, 9:16 vertical",
-            "The villager clutching his heavy sack inside a dark misty ocean sea cave lit by eerie blue glow, surrounded by dull ancient ship wreckage and glinting coins, 9:16 vertical",
-            "The giant dark mythical bird spreading massive wings over swirling black storm clouds above a lonely jagged sea rock while the man clings tightly to his sack below, 9:16 vertical",
-            "Haunting wide shot in lightning storm of the lone ragged man sitting motionless on a dark ocean rock staring at cold gray stones in his open sack, dark folklore cinema, 9:16 vertical",
+            "Lan, a 2D cartoon Vietnamese woman in beige pajamas, placing her suitcase inside a cheap dim rental room with an antique mirrored wardrobe facing the wooden bed, 9:16 vertical",
+            "2D cartoon shot of Lan sleeping peacefully under a blanket at night while moonlight faintly illuminates the tall wooden mirror opposite her bed, 9:16 vertical",
+            "Lan waking up startled in bed looking wide-eyed at the mirror where her own 2D cartoon reflection is already sitting upright staring back, 9:16 vertical",
+            "Close 2D cartoon horror shot of the reflection inside the mirror tilting its head sideways and holding one pale finger over its lips in silence, 9:16 vertical",
+            "Terrified 2D cartoon Lan hiding completely beneath her bedsheets trembling until warm orange morning light enters the window, 9:16 vertical",
+            "2D cartoon ending shot of Lan hurrying down the narrow alley pulling her suitcase at dawn leaving the locked old room behind forever, 9:16 vertical",
         ],
     },
     {
         "slug": "buc-anh-tap-the-thua-mot-nguoi",
         "title": "Bức ảnh kỷ yếu thừa một người đứng cuối",
         "genre": "Truyền thuyết đô thị",
-        "character_bible": "Hung, a 26-year-old Vietnamese man in a dark shirt holding an old film photo, and a silent eerie silhouette in a faded vintage school uniform standing beside a dark pillar",
+        "character_bible": "Hung, a round-headed 2D cartoon Vietnamese man in dark jacket holding a vintage film photo, and a silent shadowed classmate in old faded school uniform",
         "script": (
-            "Khi xem lại ảnh chụp tập thể cũ, hãy đếm thật kỹ số người trong khung hình trước khi phóng to góc tối phía sau. "
-            "Lớp của Hùng tổ chức buổi họp lớp tại ngôi trường cấp ba cũ sắp giải tỏa vào một buổi chiều mưa lất phất. "
-            "Cả nhóm mười hai người đứng xếp hàng trước dãy hành lang vắng tanh để chụp một tấm ảnh kỷ niệm bằng máy ảnh phim. "
-            "Hai ngày sau rửa ảnh xong, Hùng gửi lên nhóm chat và ai nấy đều sững sờ khi đếm đi đếm lại vẫn ra mười ba người. "
-            "Ở rìa ngoài cùng bên trái, sát cột hành lang tối đen, có một bóng dáng mặc đồng phục cũ kỹ đứng cúi gằm mặt. "
-            "Kinh hãi hơn, khi Hùng tìm lại bức ảnh chụp cùng vị trí đó hai mươi năm trước, người đứng ở đúng cái cột ấy cũng mang gương mặt giống hệt. "
-            "Bạn đã từng kiểm tra kỹ ảnh cũ của mình chưa? Theo dõi kênh để nghe tiếp."
+            "Mỗi lần xem lại ảnh chụp tập thể cũ, hãy đếm thật kỹ số người trong khung hình trước khi phóng to góc tối phía sau. "
+            "Tháng trước lớp cấp ba của tôi quay lại ngôi trường cũ sắp giải tỏa để chụp một tấm ảnh kỷ niệm bằng máy ảnh phim. "
+            "Buổi chiều hôm ấy trời mưa lất phất, cả nhóm mười hai đứa chúng tôi đứng xếp hàng ngay ngắn trước dãy hành lang vắng tanh. "
+            "Hai ngày sau rửa ảnh xong, tôi chụp lại gửi vào nhóm chat và ai nấy đều sững sờ khi đếm đi đếm lại vẫn ra tới mười ba người. "
+            "Ở rìa ngoài cùng bên trái, sát cây cột hành lang tối đen, có một bóng dáng mặc đồng phục cũ kỹ đứng cúi gằm mặt từ lúc nào. "
+            "Tôi lạnh sống lưng tìm lại cuốn album cũ của trường cất trong kho và nhận ra ở bức ảnh chụp cách đây hai mươi năm, người đứng ở đúng cái cột ấy cũng mang dáng vẻ giống hệt. "
+            "Chiều hôm sau, cả lớp tôi lặng lẽ quay lại cổng trường thắp một nén nhang tạ lỗi rồi xóa vĩnh viễn tấm ảnh đó khỏi điện thoại."
         ),
         "scenes": [
-            "A small group of Vietnamese friends in casual dark coats posing together in an abandoned rainy school corridor as Hung holds an old film camera at dusk, analog horror mood, 9:16 vertical",
-            "Over-the-shoulder close up of Hung in his dim room staring in shock at a printed photograph lying under a desk lamp showing a faint pale figure in old uniform near the edge, 9:16 vertical",
-            "Slow eerie zoom down the dark empty school corridor at night revealing a motionless figure in faded school uniform standing beside the far concrete pillar, 9:16 vertical",
-            "Hung holding two vintage photographs side by side with trembling hands as rain lashes against the dark window behind him, suspenseful mystery cinema, 9:16 vertical",
+            "2D cartoon shot of Hung holding a vintage film camera in front of 11 smiling classmates lined up along an old rainy school corridor at dusk, 9:16 vertical",
+            "2D cartoon scene inside Hung dim bedroom at a wooden desk staring closely at a newly printed group photograph under a desk lamp, 9:16 vertical",
+            "Close 2D cartoon zoom onto the printed photo edge showing a 13th shadowed figure in faded old school uniform standing beside the dark pillar, 9:16 vertical",
+            "2D cartoon shot of Hung frantically opening a dusty school archive album comparing an old 20-year-old photo showing the exact same shadowed figure by the pillar, 9:16 vertical",
+            "Dramatic 2D cartoon scene of the dark empty school corridor at night where the faint ghostly student silhouette stands motionless against the pillar in rain, 9:16 vertical",
+            "2D cartoon ending shot of Hung and two friends lighting incense quietly at the old school gate at twilight before walking away together, 9:16 vertical",
         ],
     },
     {
         "slug": "chuyen-xe-buyt-cuoi-dem-mua",
         "title": "Chuyến xe buýt cuối cùng không có điểm dừng",
         "genre": "Truyền thuyết đô thị",
-        "character_bible": "Nam, a young Vietnamese man in a wet black rain jacket, silent pale bus passengers staring out dark windows, and a faceless shadow in a driver cap",
+        "character_bible": "Nam, a round-headed 2D cartoon young Vietnamese man in wet black jacket, silent pale bus passengers, and a shadowed bus driver in a cap",
         "script": (
-            "Đừng bao giờ lên chuyến xe buýt cuối ngày nếu thấy biển số tuyến bị mờ và bên trong không bật đèn trần. "
-            "Khoảng mười một giờ rưỡi đêm mưa tầm tã, Nam vội vã bước lên chiếc xe buýt cũ vừa trờ tới trạm vắng ngoại ô. "
-            "Trên xe chỉ có lác đác vài hành khách ngồi im lặng quay mặt ra cửa kính, không một ai bấm điện thoại hay nói chuyện. "
-            "Tài xế đội mũ lưỡi trai sụp xuống mắt, lái xe lao qua hết trạm quen thuộc này đến trạm khác mà không hề dừng lại. "
-            "Khi Nam bước lên định hỏi đường thì bỗng nhận ra gương chiếu hậu không phản chiếu khuôn mặt bác tài, chỉ có khoảng ghế trống trơn. "
-            "Ngay lúc đó, người phụ nữ ngồi hàng đầu khẽ quay lại nói nhỏ: Cậu ngồi xuống đi, xe sắp đi qua hầm cũ rồi. "
-            "Bấm follow để nghe tiếp cái kết của chuyến xe lúc nửa đêm."
+            "Đừng bao giờ lên chuyến xe buýt cuối ngày nếu thấy biển số tuyến bị mờ và khoang xe bên trong tối đen không bật đèn trần. "
+            "Khoảng mười một giờ rưỡi một đêm mưa tầm tã, tôi vội vã bước lên chiếc xe buýt cũ vừa trờ tới trạm vắng ngoại ô. "
+            "Trên xe chỉ có lác đác vài hành khách ngồi im lặng quay mặt ra cửa kính, không một ai cầm điện thoại hay lên tiếng nói chuyện. "
+            "Bác tài xế đội chiếc mũ lưỡi trai sụp kín mắt, cứ thế cho xe lao qua hết trạm quen thuộc này đến trạm khác mà không hề dừng lại. "
+            "Tôi bước lên phía trước định hỏi đường, bỗng chết đứng khi nhìn vào gương chiếu hậu chỉ thấy khoảng ghế lái trống trơn không có hình phản chiếu. "
+            "Ngay lúc đó, người phụ nữ ngồi hàng ghế đầu khẽ quay lại thì thầm: Cậu ngồi xuống đi, xe sắp chạy qua đường hầm cũ rồi. "
+            "Khi xe vừa lách ra khỏi cửa hầm và giảm tốc ở đầu cầu, tôi liều mình bấm nút mở cửa khẩn cấp nhảy xuống vỉa hè rồi nhìn chiếc xe lao biến mất trong màn mưa."
         ),
         "scenes": [
-            "Nam, a young Vietnamese man in a wet black jacket, standing under a flickering orange streetlamp in midnight rain boarding a dimly lit vintage city bus, 9:16 vertical",
-            "Nam walking slowly down the dark bus aisle past silent motionless passengers facing rain-streaked glass windows in eerie green shadow, 9:16 vertical",
-            "Tense over-the-shoulder shot as Nam peers at the driver rearview mirror revealing an empty reflected seat while a capped figure grips the steering wheel toward a foggy tunnel, 9:16 vertical",
-            "A pale woman passenger in the front row slowly turning her head toward Nam as the bus plunges into a dark misty highway tunnel, analog horror cinema, 9:16 vertical",
-        ],
-    },
-    {
-        "slug": "di-ban-my-chau-trong-thuy",
-        "title": "Dị bản Mỵ Châu - Trọng Thủy: Giếng ngọc không đáy",
-        "genre": "Dị bản cổ tích",
-        "character_bible": "An elderly temple watchman carrying a warm wooden lantern, and an ethereal ghostly silhouette in white ancient royal silk drifting in thick mist near a mossy stone well",
-        "script": (
-            "Người đời vẫn nhớ về giếng ngọc Cổ Loa như biểu tượng của sự hối hận, nhưng truyền thuyết dân gian lại kể một góc khuất rợn người hơn. "
-            "Tương truyền nước giếng nơi thành cổ chưa từng cạn dù qua hàng trăm năm hạn hán, và mặt nước luôn phẳng lặng đen kịt như gương soi. "
-            "Người gác đền xưa kể lại rằng vào những đêm sương dày cuối thu, nếu đứng bên thành giếng lắng nghe sẽ thấy tiếng bước chân lướt nhẹ trên cỏ ướt. "
-            "Đôi khi mặt nước bỗng gợn sóng từ dưới đáy sâu dù trời hoàn toàn lặng gió, hắt lên ánh sáng trắng lạnh của những chiếc lông ngỗng trôi dạt. "
-            "Ai vô tình cúi xuống nhìn lâu quá ba nhịp thở sẽ thấy bóng mình dưới nước không còn đứng một mình nữa, mà có bàn tay lạnh buốt đặt lên vai. "
-            "Theo dõi kênh để nghe tiếp những dị bản lịch sử đầy bí ẩn."
-        ),
-        "scenes": [
-            "An elderly Vietnamese temple watchman in traditional dark robe holding a flickering lantern walking through thick mist toward an ancient mossy stone well at midnight, 9:16 vertical",
-            "The watchman leaning cautiously over the dark stone well as glowing white goose feathers drift slowly across the black mirror-like water reflecting a pale full moon, 9:16 vertical",
-            "Close eerie shot over the watchman shoulder as a translucent pale figure in ancient white royal silk slowly rises in the fog right behind him, 9:16 vertical",
-            "Moonlit ancient temple courtyard shrouded in swirling mist after the watchman lantern drops beside the silent stone well, dark historical fantasy, 9:16 vertical",
+            "2D cartoon Nam in wet black jacket waiting alone under a dim rain-drenched bus shelter as an old dark unlit vintage bus arrives in fog, 9:16 vertical",
+            "2D cartoon shot inside the dimly lit bus aisle as Nam walks past pale motionless passengers staring blankly out rain-streaked windows, 9:16 vertical",
+            "Over-the-shoulder 2D cartoon shot of Nam looking at the driver rearview mirror revealing an empty reflected driver seat while a capped shadow steers, 9:16 vertical",
+            "Close 2D cartoon horror shot of a pale ghostly woman passenger turning her head slowly toward wide-eyed Nam whispering a warning, 9:16 vertical",
+            "The vintage 2D cartoon bus speeding toward a dark misty highway tunnel while panicked Nam pulls the emergency door lever near the front steps, 9:16 vertical",
+            "2D cartoon ending shot of soaked Nam sitting on the rainy curb beside the road watching red taillights of the ghostly bus vanish into thick mist, 9:16 vertical",
         ],
     },
     {
         "slug": "tieng-go-cua-tang-bon",
         "title": "Tiếng gõ cửa ba nhịp mỗi 1 giờ sáng",
         "genre": "Tâm linh",
-        "character_bible": "Khoa, a young Vietnamese man in a simple dark t-shirt inside a dim apartment, and a faint tall shadowy figure standing in a flickering corridor outside",
+        "character_bible": "Khoa, a round-headed 2D cartoon young Vietnamese man in simple dark shirt inside an old apartment, and a tall shadowed figure in the dim corridor",
         "script": (
-            "Nếu ở một mình và nghe tiếng gõ cửa ba nhịp chậm rãi lúc một giờ sáng, hãy nhìn qua mắt thần trước khi chạm vào tay nắm. "
-            "Khi dọn vào căn hộ tầng bốn khu tập thể cũ, Khoa thấy hàng xóm đối diện luôn đóng kín cửa và dán một mảnh giấy đỏ nhỏ trên khung gỗ. "
-            "Đêm thứ hai ở một mình, tiếng gõ cộc cộc cộc vang lên đều đặn ngoài hành lang đúng một giờ lẻ năm phút. "
-            "Khoa rón rén bước ra nhìn qua lỗ mắt thần nhưng bên ngoài tối om không một bóng người, chỉ có bóng đèn hành lang tự bật rồi tắt ngấm. "
-            "Sáng hôm sau gặp bác tổ trưởng, Khoa mới bàng hoàng biết căn hộ đối diện từng bị niêm phong suốt mười năm, và tiếng gõ ấy chỉ dừng lại khi người bên trong không bao giờ mở cửa trả lời. "
-            "Follow kênh để đón nghe câu chuyện kinh dị tối mai."
+            "Nếu ở nhà một mình mà nghe tiếng gõ cửa ba nhịp chậm rãi lúc một giờ sáng, hãy nhìn qua mắt thần trước khi chạm vào tay nắm. "
+            "Tháng trước mới chuyển vào căn hộ tầng bốn khu tập thể cũ, tôi thấy căn đối diện luôn khóa trái cửa và dán một mảnh giấy đỏ nhỏ trên khung gỗ. "
+            "Đêm thứ hai ở một mình, tiếng gõ cộc cộc cộc vang lên đều đặn ngay ngoài cửa chính đúng một giờ lẻ năm phút. "
+            "Tôi rón rén kiễng chân nhìn qua lỗ mắt thần bằng đồng thì thấy hành lang tối om không một bóng người, chỉ có bóng đèn tự bật rồi tắt ngấm. "
+            "Vừa quay lưng định bước vào phòng ngủ, tiếng gõ lại vang lên dồn dập hơn ngay sát tấm gỗ kèm tiếng thở khẽ từ khe cửa dưới sàn. "
+            "Sáng hôm sau đem chuyện kể với bác tổ trưởng dân phố, tôi mới bàng hoàng biết căn hộ đối diện từng bị niêm phong suốt mười năm. "
+            "Tối hôm đó tôi gói đồ chuyển sang phòng khác ngay lập tức, để lại dãy hành lang tầng bốn chìm trong im lặng như chưa từng có người ở."
         ),
         "scenes": [
-            "Khoa, a young Vietnamese man in a dark t-shirt, walking cautiously along a dim old apartment corridor glancing at a sealed opposite wooden door with a small red paper charm, 9:16 vertical",
-            "Inside his dark living room at 1am, Khoa tiptoeing barefoot toward the front door frozen in tense silence as faint shadows shift under the door gap, 9:16 vertical",
-            "Close shot of Khoa pressing one eye nervously to the brass door peephole while the hallway light outside flickers revealing a fleeting dark silhouette vanishing, 9:16 vertical",
-            "Khoa standing motionless inside his locked room clutching the doorknob in pale moonlight as the hallway beyond falls completely dark, psychological horror cinema, 9:16 vertical",
+            "2D cartoon Khoa in dark shirt walking down a dim old apartment hallway carrying boxes glancing at an opposite locked wooden door with a red paper charm, 9:16 vertical",
+            "Inside his dark bedroom at 1am, 2D cartoon Khoa wakes up startled holding his breath as three knocks echo from the front door, 9:16 vertical",
+            "2D cartoon Khoa tiptoeing barefoot across the dark living room toward the closed wooden front door under pale moonlight, 9:16 vertical",
+            "Close 2D cartoon shot of Khoa pressing one eye nervously to the brass door peephole seeing only a dark flickering hallway and fleeting shadow, 9:16 vertical",
+            "Wide-eyed 2D cartoon Khoa freezing by the door as dark wispy shadows creep under the door gap along the floor, 9:16 vertical",
+            "2D cartoon ending shot in daylight showing Khoa dragging his luggage down the stairwell past the sealed apartment door with red paper charm, 9:16 vertical",
         ],
     },
     {
         "slug": "cay-da-dau-lang-khong-bong",
         "title": "Cây đa cổ thụ không bao giờ có bóng vào đêm trăng",
         "genre": "Tâm linh",
-        "character_bible": "A young Vietnamese photographer in a dark utility jacket with a camera tripod, and faint translucent ghostly villagers in white shadows beneath an ancient banyan tree",
+        "character_bible": "A round-headed 2D cartoon Vietnamese photographer in dark utility jacket with camera tripod, and translucent ghostly villagers beneath a giant banyan tree",
         "script": (
-            "Người già ở vùng đồng bằng Bắc Bộ luôn dặn con cháu không được trú mưa dưới gốc đa cổ thụ sau khi mặt trời lặn. "
-            "Cây đa đầu làng đã tồn tại hơn ba trăm năm, rễ phụ buông xuống chằng chịt như những tấm màn rủ che kín cả một góc miếu nhỏ. "
-            "Điều kỳ lạ là vào những đêm trăng tròn sáng vằng vặc, mọi ngọn cỏ đều đổ bóng dài trên mặt đường đất, duy chỉ khoảng đất dưới tán đa lại tối đen đặc quánh. "
-            "Một anh thợ ảnh từ thành phố về chụp tư liệu đã lén đặt máy quay timelapse hướng thẳng vào gốc đa suốt đêm rằm. "
-            "Khi xem lại đoạn phim tua nhanh vào sáng hôm sau, anh lạnh gáy thấy hàng chục bóng trắng mờ ảo đứng vây quanh gốc cây từ lúc nửa đêm đến tận bình minh. "
-            "Bạn có dám đi qua gốc đa cổ thụ một mình lúc 12 giờ đêm? Follow kênh nhé."
+            "Người già ở vùng quê Bắc Bộ luôn dặn con cháu tuyệt đối không được trú mưa dưới gốc đa cổ thụ sau khi mặt trời lặn. "
+            "Cây đa đầu làng đã sống hơn ba trăm năm, rễ phụ buông xuống chằng chịt như những tấm màn che kín cả một góc miếu đá nhỏ. "
+            "Điều kỳ lạ là vào những đêm trăng tròn sáng vằng vặc, mọi ngọn cỏ đều đổ bóng dài trên đất, duy chỉ khoảng đất dưới tán đa lại tối đen đặc quánh. "
+            "Không tin vào lời đồn, anh thợ ảnh trẻ từ thành phố về đã lén đặt chiếc máy quay trên chân máy hướng thẳng vào gốc đa suốt đêm rằm. "
+            "Nửa đêm ra thu máy, anh bỗng lạnh gáy khi thấy ánh trăng phía sau tán lá hắt xuống hàng chục bóng trắng mờ ảo đang đứng im lìm vây quanh gốc cây. "
+            "Anh vội vã ôm máy quay bỏ chạy về nhà trọ nhưng tay vẫn run bần bật không dám nhìn lại phía sau một lần nào nữa. "
+            "Sáng hôm sau kiểm tra lại thẻ nhớ, toàn bộ đoạn phim suốt năm tiếng đều nhiễu trắng, chỉ lưu lại đúng một khung hình quay cận khuôn mặt mờ ảo sát ống kính."
         ),
         "scenes": [
-            "A young Vietnamese photographer in a dark jacket setting up a vintage camera tripod in mist facing a massive ancient banyan tree and small mossy village shrine under moonlight, 9:16 vertical",
-            "Low angle shot of the photographer looking nervously at hanging banyan aerial roots swaying slowly without wind while glowing red incense burns at the dark shrine, 9:16 vertical",
-            "Dramatic misty midnight shot under the banyan canopy revealing several faint motionless translucent figures in white robes quietly encircling the tree trunk, dark folklore horror, 9:16 vertical",
-            "At cold misty dawn, the horrified photographer staring at his glowing camera viewfinder under the empty ancient banyan tree, atmospheric thriller, 9:16 vertical",
-        ],
-    },
-    {
-        "slug": "cuon-nhat-ky-duoi-van-san",
-        "title": "Cuốn nhật ký giấu dưới tấm ván sàn phòng cũ",
-        "genre": "Tâm linh",
-        "character_bible": "Vy, a young Vietnamese woman in a dark cardigan holding a flashlight in an old wooden attic, and a motionless dark shadow standing behind her",
-        "script": (
-            "Khi thuê nhà cổ bằng gỗ, nếu phát hiện một tấm ván sàn bị lỏng bất thường, đừng tò mò cạy lên lúc nửa đêm. "
-            "Trong lúc dọn dẹp căn gác mái, Vy vô tình giẫm trúng miếng ván kêu cọt kẹt và lôi ra được một cuốn sổ bọc vải sờn rách. "
-            "Trang đầu tiên viết bằng nét mực tím đã nhòe ghi lại lịch sinh hoạt của người thuê trước, từng giờ từng phút đều trùng khớp lạ lùng với thói quen của Vy. "
-            "Cô rùng mình lật nhanh tới trang cuối cùng được viết cách đây đúng năm năm. "
-            "Dòng chữ cuối run rẩy viết: Hôm nay tôi nhận ra người sống cùng tôi trong gác mái không phải cái bóng của mình, vì nó không bao giờ chớp mắt. "
-            "Ngay lúc đó, ngọn đèn bàn trên gác mái bỗng phụt tắt trong tiếng gió rít qua khe gỗ. Theo dõi kênh để nghe phần tiếp theo."
-        ),
-        "scenes": [
-            "Vy, a young Vietnamese woman in a dark cardigan, kneeling on old dusty wooden attic floorboards prying open a loose plank with a dim flashlight, 9:16 vertical",
-            "Close shot of Vy trembling hands flipping through a weathered cloth-bound diary beside a flickering tungsten lamp in deep midnight shadows, 9:16 vertical",
-            "Over-the-shoulder shot of Vy freezing mid-page as a tall dark motionless silhouette slowly takes shape in the dim corner behind her without blinking, 9:16 vertical",
-            "The desk lamp suddenly snapping out plunging Vy and the quiet wooden attic into cold blue moonlight through slanted shutters, analog horror cinema, 9:16 vertical",
-        ],
-    },
-    {
-        "slug": "bup-be-go-trong-tu-kinh",
-        "title": "Con búp bê gỗ luôn quay mặt về phía cửa sổ",
-        "genre": "Truyền thuyết đô thị",
-        "character_bible": "Tuan, a young Vietnamese man in a dark sweater, his younger sister in pajamas, and an eerie carved dark wooden antique doll",
-        "script": (
-            "Đồ vật cổ mua từ chợ đồ cũ đôi khi mang theo thói quen kỳ lạ của chủ nhân trước kia. "
-            "Tuấn mua tặng em gái một con búp bê chạm khắc bằng gỗ sẫm màu trong chuyến du lịch vùng cao đầy sương mù. "
-            "Ngày đầu tiên đặt lên kệ sách, con búp bê quay mặt vào trong tường khiến căn phòng bỗng trở nên lạnh lẽo lạ thường. "
-            "Sáng hôm sau thức dậy, mọi người đều thấy nó đã tự xoay lưng, đôi mắt gỗ vô hồn hướng thẳng ra phía cửa sổ phòng ngủ. "
-            "Nghĩ là ai đó đùa nghịch, Tuấn thử đặt một vạch phấn nhỏ dưới đế gỗ rồi khóa chặt cửa phòng suốt cả ngày. "
-            "Đến tối mở cửa bước vào, vạch phấn vẫn còn nguyên vẹn nhưng con búp bê đã biến mất khỏi kệ, chỉ còn nằm lặng lẽ ngay dưới gối. "
-            "Theo dõi kênh để nghe tiếp chuyện rùng rợn mỗi tối."
-        ),
-        "scenes": [
-            "Tuan, a young Vietnamese man in a dark sweater, walking through a foggy highland antique market at dusk picking up a small carved dark wooden doll, 9:16 vertical",
-            "In a dim quiet bedroom at night, Tuan younger sister sleeping peacefully while the carved wooden doll sits on a high shelf facing straight toward the wall, 9:16 vertical",
-            "Close eerie shot of Tuan drawing a white chalk line on the shelf around the wooden doll base as the doll glassy eyes stare coldly toward the moonlit window, 9:16 vertical",
-            "Tuan slowly opening the locked bedroom door in midnight shadow, gasping as the chalk circle on the empty shelf remains unbroken while the doll silhouette peeks from the pillow, 9:16 vertical",
+            "2D cartoon Vietnamese photographer in dark jacket setting up a camera tripod on a misty dirt path facing a massive banyan tree and mossy shrine at dusk, 9:16 vertical",
+            "2D cartoon wide shot under bright full moon showing dark thick shadow beneath the ancient banyan roots while surrounding village grass glows in moonlight, 9:16 vertical",
+            "2D cartoon photographer shivering behind bushes checking his watch at midnight as red incense smoke curls slowly from the stone shrine, 9:16 vertical",
+            "Dramatic 2D cartoon shot revealing pale translucent white silhouettes quietly encircling the giant banyan trunk beneath hanging roots in mist, 9:16 vertical",
+            "Panicked 2D cartoon photographer grabbing his tripod and sprinting down the moonlit village path away from the eerie glowing banyan tree, 9:16 vertical",
+            "2D cartoon ending shot inside a sunlit room as the shocked photographer stares at a blurry ghostly silhouette frozen on his camera screen, 9:16 vertical",
         ],
     },
 ]
@@ -364,6 +304,12 @@ _NON_HORROR_STOPWORDS: Tuple[str, ...] = (
     "tỉnh thành",
     "thủ tướng",
     "quốc hội",
+    "quốc gia tại",
+    "là một quốc gia",
+    "cầu thủ bóng đá",
+    "đảo quốc",
+    "tiểu bang",
+    "vở opera",
 )
 
 _GENERIC_WIKI_TITLES: Set[str] = {
@@ -423,11 +369,14 @@ def _apply_holo_2d_style(scenes: List[str]) -> List[str]:
 
 
 def _build_scene_prompts_for_text(text: str, character_bible: str) -> List[str]:
-    """Generate 4 chronological Holo-style 2D cartoon horror scenes with characters."""
+    """Generate 6 chronological Holo-style 2D cartoon horror scenes matching all 6 beats."""
     lower = text.lower()
-    if any(k in lower for k in ("làng", "thôn", "rừng", "cây", "đồi", "miếu", "chùa", "mộ", "cổng")):
+    if any(k in lower for k in ("tàu", "thuyền", "biển", "đại dương", "hải", "cảng")):
+        setting_1 = "a quiet misty wooden fishing pier beside dark ocean waves at twilight"
+        setting_2 = "thick ocean fog rolling across the dark wooden dock where a shadowy ship drifts"
+    elif any(k in lower for k in ("làng", "thôn", "rừng", "cây", "đồi", "miếu", "chùa", "mộ", "cổng")):
         setting_1 = "a quiet Vietnamese rural dirt lane beside an old bamboo gate and tile-roof house at twilight"
-        setting_2 = "dim misty backyard beneath dark village trees"
+        setting_2 = "a dim misty backyard beneath dark village trees"
     elif any(k in lower for k in ("nhà", "biệt thự", "phòng", "gác", "cửa", "gương", "tầng", "giường")):
         setting_1 = "a dim Vietnamese wooden-framed room with barred window looking out to the street"
         setting_2 = "a shadowy indoor room beside a wooden bed and antique wardrobe"
@@ -437,10 +386,12 @@ def _build_scene_prompts_for_text(text: str, character_bible: str) -> List[str]:
 
     return _apply_holo_2d_style(
         [
-            f"Opening shot: {character_bible}. The round-headed 2D cartoon protagonist stands cautiously inside {setting_1}, clean black ink outlines, muted desaturated colors, 9:16 vertical",
-            f"Encounter shot: Close medium 2D cartoon shot as the protagonist turns wide-eyed in surprise while a shadowy mysterious figure with glowing eyes peeks behind {setting_2}, 9:16 vertical",
-            f"Climax shot: The eerie 2D cartoon figure leans close in dim shadow whispering while the wide-eyed protagonist freezes motionless, clean flat comic shading, 9:16 vertical",
-            f"Ending shot: The 2D cartoon protagonist stands quietly near a closed wooden door or window while the mysterious figure silhouette lingers outside in dark mist, 9:16 vertical",
+            f"Beat 1 Opening: {character_bible}. The round-headed 2D cartoon protagonist stands in {setting_1} listening to an elder warning at dusk, clean black ink outlines, 9:16 vertical",
+            f"Beat 2 Sign: Close 2D cartoon shot as dusk turns to dark night and the protagonist notices an eerie subtle clue near {setting_2}, clean flat comic shading, 9:16 vertical",
+            f"Beat 3 Action: Late at night, the curious wide-eyed 2D cartoon protagonist tiptoes toward the wooden door or window peering outside into darkness, 9:16 vertical",
+            f"Beat 4 Encounter: Startled 2D cartoon medium shot as the shadowy mysterious figure suddenly appears close behind the window bars or gate staring right back, 9:16 vertical",
+            f"Beat 5 Climax: Close 2D cartoon horror shot of the eerie shadowed figure whispering coldly while the trembling protagonist covers their ears stepping backward, 9:16 vertical",
+            f"Beat 6 Ending: Quiet morning or closed-door 2D cartoon epilogue showing the protagonist sealing the wooden gate or room with a lingering shadowy trace outside, 9:16 vertical",
         ]
     )
 
@@ -515,7 +466,8 @@ def _fetch_wiki_story_material(
                 if ext_resp.status_code != 200:
                     continue
                 pages = list(ext_resp.json().get("query", {}).get("pages", {}).values())
-                random.shuffle(pages)
+                if not topic_hint:
+                    random.shuffle(pages)
                 for page in pages:
                     title = str(page.get("title", "")).strip()
                     raw_extract = str(page.get("extract", "")).strip()
@@ -525,8 +477,9 @@ def _fetch_wiki_story_material(
                     haystack = f"{title} {cleaned}".lower()
                     if any(bad in haystack for bad in _NON_HORROR_STOPWORDS):
                         continue
-                    if not topic_hint and not any(k in haystack for k in _HORROR_RELEVANCE_KEYWORDS):
-                        continue
+                    if not any(k in haystack for k in _HORROR_RELEVANCE_KEYWORDS):
+                        if not topic_hint or topic_hint.lower() not in title.lower():
+                            continue
                     if hint_tokens:
                         if not any(tok in haystack for tok in hint_tokens):
                             continue
@@ -556,20 +509,31 @@ def _build_web_story_plan(
         if any(k in (title + summary).lower() for k in ("nữ", "cô gái", "phụ nữ", "yūrei", "onry", "kuchisake", "ma nữ"))
         else "a shadowy 2D cartoon figure wearing a conical hat with eyes hidden in dark shadow"
     )
+    lower_ctx = f"{title} {summary}".lower()
+    if any(k in lower_ctx for k in ("tàu", "thuyền", "biển", "đại dương", "hải", "cảng")):
+        setting_intro = "Đêm hôm ấy đi gác ở bến cá vắng ngoài cửa biển, gió thổi lồng lộng mà mặt nước bỗng phẳng lặng đen kịt như mực."
+        entity_spot = "giữa màn sương dày ngoài khơi có bóng một con tàu cũ rách nát trôi lặng lẽ không bật đèn, trên boong là một bóng người đứng quay lưng bất động"
+        ending_note = "Sáng hôm sau kiểm tra quanh cầu cảng chẳng thấy dấu vết con tàu nào, chỉ còn sợi dây thừng ướt sũng mùi rong biển vắt ngang cột gỗ. Từ hôm đó trở đi, cứ đêm có sương mù dày đặc là ngư dân quê tôi lại neo thuyền nghỉ sớm."
+        entity_desc = "a shadowy 2D cartoon phantom sailor silhouette standing on a misty wooden deck"
+    else:
+        setting_intro = "Hôm đó trời oi bức lạ thường, cả nhà ngủ say hết chỉ còn mình tôi trằn trọc rồi lén bước tới sát khung cửa sổ gỗ nhìn qua khe hở."
+        entity_spot = "ngay trước cổng nhà có một bóng người mặc áo sẫm đứng quay lưng bất động"
+        ending_note = "Chiều hôm ấy lúc cả nhà chạy ra kiểm tra, ngoài cổng chẳng còn ai, chỉ sót lại một sợi chỉ đỏ vắt ngang thanh tre mà trước giờ chưa từng có. Từ ngày đó trở đi, cứ đến giờ ngọ hay nửa đêm là nhà tôi lại khóa chặt cửa."
+
     character_bible = f"{lead_desc}, and {entity_desc}"
 
-    # Keep only the first concise legend sentence cleanly without textbook clutter
     first_sent = re.split(r"(?<=[.!?])\s+", summary)[0].strip()
     if len(first_sent.split()) > 34:
         first_sent = " ".join(first_sent.split()[:32]).rstrip(",;") + "."
 
     voice_script = (
-        f"Hồi nhỏ tôi từng không tin lời người lớn dặn về {title}. "
-        f"Người trong xóm kể rằng, {first_sent[0].lower() + first_sent[1:] if len(first_sent) > 1 else first_sent} "
-        f"Trưa hôm đó lúc hơn một giờ, khi cả nhà ngủ say, tôi lén ra sát cửa sổ nhìn ra ngõ vắng. "
-        f"Không khí bỗng lạnh đi lạ thường rồi có tiếng thì thầm ngay sát bên tai: Đừng mở cửa nhé con. "
-        f"Tôi giật mình ngoái lại thì thấy ngoài song cửa có một bóng người đứng im nhìn thẳng vào giường mình tự bao giờ. "
-        f"Từ hôm đó trở đi, cứ trưa nào nghe tiếng động ngoài ngõ là cả nhà tôi lại ra đóng chặt cổng."
+        f"Hồi nhỏ tôi chưa bao giờ tin lời người lớn dặn về {title}, cho đến cái đêm mùa hè năm tôi lên mười lăm. "
+        f"Người trong vùng vẫn truyền tai nhau rằng, {first_sent[0].lower() + first_sent[1:] if len(first_sent) > 1 else first_sent} "
+        f"Ông tôi luôn nhắc hễ gặp sương mù dày lúc nửa đêm thì phải ở yên trong nhà, tuyệt đối không được tò mò bước ra nhìn. "
+        f"{setting_intro} "
+        f"Không khí xung quanh bỗng lạnh buốt lạ thường, và {entity_spot}. "
+        f"Tôi vừa lùi lại định trốn thì nghe rõ tiếng thì thầm lạnh ngắt vang lên sát bên tai: Đừng giả vờ không thấy nữa, tôi biết em đang nhìn. "
+        f"{ending_note}"
     )
 
     tags = "#kechuyenkinhdi #truyenthuyetdothi #tamlinh #chuyenma #xuhuong"
@@ -652,12 +616,13 @@ def _pick_offline_story(topic_hint: str, used_slugs: Set[str]) -> StoryPlan:
             custom_slug = _slugify(f"custom-{topic_hint}-{random.randint(100, 999)}")
             char_bible = "Minh, a 25-year-old Vietnamese man in a dark hoodie with a flashlight, and a pale shadowy ghostly figure in white attire"
             script = (
-                f"Bạn đã từng nghe câu chuyện rùng rợn về {topic_hint} lúc nửa đêm chưa? "
-                f"Hôm đó hơn hai giờ sáng, Minh đang bước qua khu hành lang cũ tối om thì bỗng thấy ánh đèn chớp tắt liên hồi xoay quanh {topic_hint}. "
-                f"Cậu giơ đèn pin soi kỹ về phía góc tối và bàng hoàng nhận ra có một bóng người áo trắng đứng im lìm quay lưng lại. "
-                f"Khi Minh vừa lùi bước, bóng người ấy chậm rãi ngoái đầu lại rồi thì thầm gọi đúng tên cậu trong tiếng gió lạnh buốt. "
-                f"Sáng hôm sau, tất cả hàng xóm đều nhắc Minh đừng bao giờ nhắc lại {topic_hint} sau mười hai giờ đêm. "
-                f"Theo dõi kênh để nghe tiếp phần giải mã tối mai."
+                f"Hồi năm nhất đại học, tôi từng nghe cả xóm trọ nhắc đến lời đồn xoay quanh {topic_hint} nhưng vẫn nửa tin nửa ngờ. "
+                f"Ông chủ nhà trọ dặn kỹ sau mười hai giờ đêm, dù nghe bất cứ âm thanh gì liên quan đến {topic_hint} ngoài hành lang cũng tuyệt đối không được hé cửa. "
+                f"Đêm hôm ấy đi làm thêm về muộn lúc hơn một giờ, tôi vừa tra chìa khóa vào ổ thì đèn hành lang bỗng chớp tắt liên hồi rồi tắt hẳn. "
+                f"Giữa bóng tối đặc quánh, tôi nghe thấy tiếng bước chân lẹp xẹp tiến lại gần kèm cảm giác lành lạnh sau gáy. "
+                f"Tôi run tay soi đèn điện thoại ra góc tối và chết đứng khi thấy một bóng người áo trắng đứng im quay lưng lại ngay sát cạnh cửa phòng. "
+                f"Khi tôi vội đóng sập cửa cài then, bóng người kia chậm rãi áp sát khe gỗ thì thầm đúng tên tôi trong tiếng gió rít. "
+                f"Sáng hôm sau dọn đồ trả phòng, tôi quay đầu nhìn lại thì thấy cánh cửa cũ đã khóa kín từ bao giờ, và đến tận bây giờ tôi vẫn không dám nhắc lại cái tên {topic_hint} sau nửa đêm."
             )
             caption = f"Bí ẩn về {topic_hint[:55]} - #kechuyenkinhdi #tamlinh #chuyenma #truyenngan #xuhuong"
             return StoryPlan(
