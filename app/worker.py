@@ -6,6 +6,7 @@ import asyncio
 import json
 import logging
 import shutil
+import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Awaitable, Callable, List, Optional
@@ -148,11 +149,19 @@ class PipelineWorker:
             shutil.rmtree(path, ignore_errors=True)
             logger.info("Cleaned up temp directory for job #%d", job_id)
 
-    async def _notify_text(self, text: str) -> None:
+    async def _notify_text(
+        self,
+        text: str,
+        reply_markup: Optional[InlineKeyboardMarkup] = None,
+    ) -> None:
         if not self.bot or not settings.allowed_user_id:
             return
         try:
-            await self.bot.send_message(chat_id=settings.allowed_user_id, text=text)
+            await self.bot.send_message(
+                chat_id=settings.allowed_user_id,
+                text=text,
+                reply_markup=reply_markup,
+            )
         except Exception as exc:
             logger.warning("Failed to send Telegram message: %s", exc)
 
@@ -171,6 +180,39 @@ class PipelineWorker:
         except Exception as exc:
             logger.warning("Failed to send screenshot to Telegram: %s", exc)
 
+    @staticmethod
+    def _build_telegram_preview_sync(video_path: Path) -> Optional[Path]:
+        """Create a compact 540x960 preview MP4 (~4-6MB) for fast Telegram delivery."""
+        preview_path = video_path.with_name("preview_tg.mp4")
+        cmd = [
+            "ffmpeg",
+            "-y",
+            "-i",
+            str(video_path),
+            "-vf",
+            "scale=540:960:force_original_aspect_ratio=decrease",
+            "-c:v",
+            "libx264",
+            "-preset",
+            "veryfast",
+            "-crf",
+            "28",
+            "-c:a",
+            "aac",
+            "-b:a",
+            "96k",
+            "-movflags",
+            "+faststart",
+            str(preview_path),
+        ]
+        try:
+            subprocess.run(cmd, capture_output=True, text=True, check=True)
+            if preview_path.exists() and preview_path.stat().st_size > 10_000:
+                return preview_path
+        except Exception as exc:
+            logger.warning("Failed to create compact Telegram preview: %s", exc)
+        return None
+
     async def _send_video_report(
         self,
         video_path: Path,
@@ -179,17 +221,53 @@ class PipelineWorker:
     ) -> None:
         if not self.bot or not settings.allowed_user_id:
             return
-        try:
-            await self.bot.send_video(
-                chat_id=settings.allowed_user_id,
-                video=FSInputFile(video_path),
-                caption=caption[:1024],
-                reply_markup=reply_markup,
-                supports_streaming=True,
+
+        send_path = video_path
+        preview_path: Optional[Path] = None
+        if video_path.exists() and video_path.stat().st_size > 14 * 1024 * 1024:
+            preview_path = await asyncio.to_thread(
+                self._build_telegram_preview_sync, video_path
             )
-        except Exception as exc:
-            logger.warning("Failed to send video to Telegram: %s", exc)
-            await self._notify_text(f"{caption}\n(Không gửi được file video: {exc})")
+            if preview_path is not None:
+                send_path = preview_path
+                logger.info(
+                    "Using compact Telegram preview (%.2f MB -> %.2f MB); full 1080p kept for TikTok.",
+                    video_path.stat().st_size / (1024 * 1024),
+                    preview_path.stat().st_size / (1024 * 1024),
+                )
+
+        last_exc: Optional[Exception] = None
+        for attempt in range(1, 3):
+            try:
+                await self.bot.send_video(
+                    chat_id=settings.allowed_user_id,
+                    video=FSInputFile(send_path),
+                    caption=caption[:1024],
+                    reply_markup=reply_markup,
+                    supports_streaming=True,
+                    request_timeout=300,
+                )
+                last_exc = None
+                break
+            except Exception as exc:
+                last_exc = exc
+                logger.warning("Failed to send video to Telegram (attempt %d/2): %s", attempt, exc)
+                if attempt == 1 and preview_path is None and video_path.exists():
+                    preview_path = await asyncio.to_thread(
+                        self._build_telegram_preview_sync, video_path
+                    )
+                    if preview_path is not None:
+                        send_path = preview_path
+                await asyncio.sleep(2)
+
+        if preview_path is not None and preview_path.exists():
+            preview_path.unlink(missing_ok=True)
+
+        if last_exc is not None:
+            await self._notify_text(
+                f"{caption}\n(Không gửi được file video: {last_exc})",
+                reply_markup=reply_markup,
+            )
 
     async def _run_loop(self) -> None:
         while not self._stop_event.is_set():

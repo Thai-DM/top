@@ -9,8 +9,9 @@ from contextlib import asynccontextmanager
 from html import escape
 
 import uvicorn
-from fastapi import FastAPI
-from fastapi.responses import HTMLResponse, JSONResponse
+from pathlib import Path
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 
 from app.bot.telegram_bot import create_bot_and_dispatcher
 from app.config import settings
@@ -86,6 +87,15 @@ async def health() -> JSONResponse:
     return JSONResponse({"status": "ok"})
 
 
+@app.get("/jobs/{job_id}/video")
+async def download_job_video(job_id: int) -> FileResponse:
+    """Serve rendered final.mp4 directly from the local dashboard."""
+    video_path = settings.jobs_dir / f"job_{job_id}" / "final.mp4"
+    if not video_path.exists():
+        raise HTTPException(status_code=404, detail="Video không tồn tại hoặc đã dọn dẹp.")
+    return FileResponse(path=video_path, media_type="video/mp4", filename=f"job_{job_id}.mp4")
+
+
 @app.get("/", response_class=HTMLResponse)
 async def status_page() -> HTMLResponse:
     """System status dashboard served on port 7860."""
@@ -97,12 +107,18 @@ async def status_page() -> HTMLResponse:
 
     rows_html = ""
     for job in recent_jobs:
+        jid = job["id"]
+        has_vid = (settings.jobs_dir / f"job_{jid}" / "final.mp4").exists()
+        status_cell = (
+            f"<span class='badge'>{escape(str(job['status']))}</span> "
+            + (f"<a href='/jobs/{jid}/video' target='_blank' style='color:#38bdf8;margin-left:6px;'>Xem video</a>" if has_vid else "")
+        )
         rows_html += (
             f"<tr>"
-            f"<td>#{job['id']}</td>"
+            f"<td>#{jid}</td>"
             f"<td>{escape(str(job['source']))}</td>"
             f"<td>{escape(str(job.get('product_name') or '-'))}</td>"
-            f"<td><span class='badge'>{escape(str(job['status']))}</span></td>"
+            f"<td>{status_cell}</td>"
             f"<td>{escape(str(job['created_at']))}</td>"
             f"</tr>"
         )
