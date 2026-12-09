@@ -46,14 +46,13 @@ def _probe_duration(media_path: Path) -> float:
     return float(data["format"]["duration"])
 
 
-def _build_srt_from_events(
+def _group_cues(
     events: List[Tuple[float, float, str]],
     fallback_script: str,
     audio_duration: float,
-) -> str:
-    """Group edge-tts boundary events into readable 4-7 word Vietnamese SRT cues."""
+) -> List[Tuple[float, float, str]]:
+    """Group edge-tts boundary events into readable 3-7 word Vietnamese cues."""
     cues: List[Tuple[float, float, str]] = []
-
     if events:
         buf_words: List[str] = []
         cue_start = events[0][0]
@@ -76,7 +75,6 @@ def _build_srt_from_events(
         if buf_words:
             cues.append((cue_start, cue_end, " ".join(buf_words)))
     else:
-        # Proportional fallback if boundary metadata was unavailable
         chunks = [
             c.strip()
             for c in re.split(r"(?<=[,.!?])\s+", fallback_script.strip())
@@ -90,7 +88,16 @@ def _build_srt_from_events(
             dur = (len(chunk) / total_chars) * audio_duration
             cues.append((cursor, min(audio_duration, cursor + dur), chunk))
             cursor += dur
+    return cues
 
+
+def _build_srt_from_events(
+    events: List[Tuple[float, float, str]],
+    fallback_script: str,
+    audio_duration: float,
+) -> str:
+    """Format grouped cues into SRT text."""
+    cues = _group_cues(events, fallback_script, audio_duration)
     lines: List[str] = []
     for idx, (start, end, text) in enumerate(cues, start=1):
         lines.append(
@@ -99,12 +106,72 @@ def _build_srt_from_events(
     return "\n".join(lines)
 
 
+def _format_ass_time(seconds: float) -> str:
+    seconds = max(0.0, seconds)
+    hrs = int(seconds // 3600)
+    mins = int((seconds % 3600) // 60)
+    secs = int(seconds % 60)
+    cs = int(round((seconds - int(seconds)) * 100))
+    if cs >= 100:
+        secs += 1
+        cs = 0
+    return f"{hrs}:{mins:02d}:{secs:02d}.{cs:02d}"
+
+
+def _wrap_title_two_lines(title: str) -> str:
+    words = title.strip().upper().split()
+    if len(words) <= 4:
+        return " ".join(words)
+    mid = len(words) // 2
+    return " ".join(words[:mid]) + r"\N" + " ".join(words[mid:])
+
+
+def _build_holo_ass_from_events(
+    events: List[Tuple[float, float, str]],
+    fallback_script: str,
+    audio_duration: float,
+    title: str = "",
+) -> str:
+    """Build 1080x1920 ASS subtitle + bold Holo-style opening title card."""
+    cues = _group_cues(events, fallback_script, audio_duration)
+    header = (
+        "[Script Info]\n"
+        "ScriptType: v4.00+\n"
+        "PlayResX: 1080\n"
+        "PlayResY: 1920\n"
+        "WrapStyle: 2\n\n"
+        "[V4+ Styles]\n"
+        "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, "
+        "Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, "
+        "Alignment, MarginL, MarginR, MarginV, Encoding\n"
+        "Style: Dialogue,Noto Sans,46,&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,"
+        "-1,0,0,0,100,100,0,0,1,4,1,2,80,80,350,1\n"
+        "Style: TitleCard,Noto Sans,74,&H00FFFFFF,&H00FFFFFF,&H0012126E,&H90000000,"
+        "-1,0,0,0,100,100,1,0,1,7,3,8,70,70,250,1\n\n"
+        "[Events]\n"
+        "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
+    )
+    events_lines: List[str] = []
+    if title.strip():
+        wrapped_title = _wrap_title_two_lines(title)
+        events_lines.append(
+            f"Dialogue: 1,0:00:00.20,0:00:03.20,TitleCard,,0,0,0,,{{\\fad(200,350)}}{wrapped_title}"
+        )
+    for start, end, text in cues:
+        clean_text = text.replace("{", "(").replace("}", ")")
+        events_lines.append(
+            f"Dialogue: 0,{_format_ass_time(start)},{_format_ass_time(end)},Dialogue,,0,0,0,,{clean_text}"
+        )
+    return header + "\n".join(events_lines) + "\n"
+
+
 async def generate_voice_and_srt(
     voice_script: str,
     work_dir: Path,
     voice: str = TTS_VOICE,
     rate: str = TTS_RATE,
     pitch: str = "+0Hz",
+    ass_title: str | None = None,
 ) -> Tuple[Path, Path, float]:
     """Generate voice.mp3 and subtitles.srt with configurable Edge-TTS voice/rate/pitch."""
     work_dir.mkdir(parents=True, exist_ok=True)
@@ -146,15 +213,23 @@ async def generate_voice_and_srt(
         raise last_exc
 
     audio_duration = await asyncio.to_thread(_probe_duration, voice_path)
-    srt_content = _build_srt_from_events(events, voice_script, audio_duration)
-    srt_path.write_text(srt_content, encoding="utf-8")
+    if ass_title is not None:
+        sub_path = work_dir / "subtitles.ass"
+        sub_content = _build_holo_ass_from_events(
+            events, voice_script, audio_duration, title=ass_title
+        )
+    else:
+        sub_path = srt_path
+        sub_content = _build_srt_from_events(events, voice_script, audio_duration)
+    sub_path.write_text(sub_content, encoding="utf-8")
 
     logger.info(
-        "Generated voice.mp3 (%.2fs) and subtitles.srt (%d bytes)",
+        "Generated voice.mp3 (%.2fs) and %s (%d bytes)",
         audio_duration,
-        len(srt_content.encode("utf-8")),
+        sub_path.name,
+        len(sub_content.encode("utf-8")),
     )
-    return voice_path, srt_path, audio_duration
+    return voice_path, sub_path, audio_duration
 
 
 def _escape_ffmpeg_filter_path(path: Path) -> str:
@@ -375,18 +450,25 @@ def _render_story_video_sync(
     else:
         raw_label = "[sv0]"
 
-    # Dark horror color grade + vignette + burned-in Vietnamese SRT above TikTok UI safe zone
-    escaped_srt = _escape_ffmpeg_filter_path(srt_path)
-    sub_style = (
-        "FontName=Noto Sans,FontSize=9,Bold=1,"
-        "PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,"
-        "BorderStyle=1,Outline=2,Shadow=1,Alignment=2,MarginV=42"
-    )
+    # @hlkinhdi look: dark bottom vignette band for crisp white captions + subtle horror contrast
+    escaped_sub = _escape_ffmpeg_filter_path(srt_path)
+    if srt_path.suffix.lower() == ".ass":
+        sub_filter = f"subtitles='{escaped_sub}':charenc=UTF-8"
+    else:
+        sub_style = (
+            "FontName=Noto Sans,FontSize=9,Bold=1,"
+            "PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,"
+            "BorderStyle=1,Outline=2,Shadow=1,Alignment=2,MarginV=52"
+        )
+        sub_filter = f"subtitles='{escaped_sub}':charenc=UTF-8:force_style='{sub_style}'"
+
     filter_parts.append(
         f"{raw_label}trim=duration={target_dur:.3f},setpts=PTS-STARTPTS,"
-        f"eq=contrast=1.12:brightness=-0.05:saturation=0.72,"
-        f"vignette=PI/4,"
-        f"subtitles='{escaped_srt}':charenc=UTF-8:force_style='{sub_style}'[v_final]"
+        f"eq=contrast=1.08:brightness=-0.02:saturation=0.82,"
+        f"vignette=PI/5,"
+        f"drawbox=x=0:y=ih*0.72:w=iw:h=ih*0.28:color=black@0.42:t=fill,"
+        f"drawbox=x=0:y=ih*0.85:w=iw:h=ih*0.15:color=black@0.68:t=fill,"
+        f"{sub_filter}[v_final]"
     )
 
     # Audio mixing: deep voice + dark ambient BGM (custom MP3 or procedural low drone)
@@ -452,15 +534,17 @@ async def assemble_story_video(
     clip_paths: List[Path],
     voice_script: str,
     work_dir: Path,
+    title: str = "",
 ) -> Path:
-    """Generate deep horror voice, SRT subtitles, dark BGM mix, and final.mp4 (1080x1920)."""
+    """Generate deep horror voice, Holo ASS title+subtitles, dark BGM mix, and final.mp4 (1080x1920)."""
     from app.config import settings
-    voice_path, srt_path, audio_duration = await generate_voice_and_srt(
+    voice_path, sub_path, audio_duration = await generate_voice_and_srt(
         voice_script,
         work_dir,
         voice=settings.story_voice,
-        rate="+0%",
+        rate="+4%",
         pitch=settings.story_voice_pitch,
+        ass_title=title,
     )
     bgm_path = _pick_story_bgm(settings.assets_bgm_dir)
     if bgm_path:
@@ -473,7 +557,7 @@ async def assemble_story_video(
         _render_story_video_sync,
         clip_paths,
         voice_path,
-        srt_path,
+        sub_path,
         audio_duration,
         output_path,
         bgm_path,

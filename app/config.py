@@ -156,7 +156,7 @@ class Settings:
         default_factory=lambda: os.getenv("STORY_VOICE", "vi-VN-NamMinhNeural").strip()
     )
     story_voice_pitch: str = field(
-        default_factory=lambda: os.getenv("STORY_VOICE_PITCH", "-8Hz").strip()
+        default_factory=lambda: os.getenv("STORY_VOICE_PITCH", "-5Hz").strip()
     )
     assets_bgm_dir: Path = field(
         default_factory=lambda: Path(os.getenv("ASSETS_BGM_DIR", "assets/bgm"))

@@ -65,7 +65,9 @@ async def _run(args: argparse.Namespace) -> int:
     )
 
     logger.info("Step 2/3: Generating deep horror narration & rendering 1080x1920 video...")
-    final_video = await assemble_story_video(clip_paths, plan.voice_script, work_dir)
+    final_video = await assemble_story_video(
+        clip_paths, plan.voice_script, work_dir, title=plan.title
+    )
     await mark_story_used(plan.story_slug, plan.title, plan.genre)
     print(f"Final video ready: {final_video}")
 

@@ -21,24 +21,19 @@
 
 ---
 
-## 3. Quy tắc Prompt Google Flow (Veo 3.1 - Fast, An toàn Chính sách)
+## 3. Quy tắc Prompt Google Flow (`@hlkinhdi` / Holo 2D Cartoon Style)
 
-Google Flow từ chối prompt chứa từ khóa máu me, bạo lực hoặc thương tích trực diện (`blood`, `gore`, `corpse`, `murder`, `stab`, `knife`). Thay vào đó, luôn dùng **từ vựng điện ảnh tâm lý & ánh sáng tối**:
-
-- **Cảnh 1 (Mở đầu thiết lập bối cảnh):**
-  > `Dark atmospheric vertical horror cinema shot, slow creeping dolly into a misty moonlit Vietnamese village alley with a flickering warm oil lantern, deep shadows, analog film grain, 9:16 portrait.`
-- **Cảnh 2 (Cao trào bí ẩn):**
-  > `Eerie dimly lit vintage wooden room at 3 AM, antique mirror softly reflecting a faint motionless dark silhouette behind thin fog, cold blue rim light, slow zoom in, suspenseful mood, 9:16 portrait.`
-
-Luôn giữ prompt dưới 40–45 từ tiếng Anh, mô tả chuyển động camera chậm (`slow creeping dolly`, `slow pan`, `gentle push-in`), ánh sáng tương phản mạnh (`cold blue moonlight`, `flickering candle`, `deep shadows`).
+Dựa theo video tham chiếu `@hlkinhdi`, kênh sử dụng phong cách **hoạt hình 2D nét vẽ tay tối giản (2D flat vector cartoon horror / Chibi-horror dân gian Việt Nam)**:
+- Đầu nhân vật tròn to dễ nhận diện, có quầng thâm mắt, viền mực đen mảnh (`clean thin black ink outlines`), bảng màu trầm ấm pha tối, bối cảnh Việt Nam (cổng tre, ngõ đất, nhà ngói ba gian, hành lang cũ).
+- Dạng 2D cartoon giữ đồng nhất tạo hình nhân vật rất tốt trên Google Flow (`Omni 1.2 Flash`) khi chạy nối tiếp trong cùng 1 phiên chat và **không bị chặn chính sách máu me/bạo lực**.
 
 ---
 
 ## 4. Thông số Hậu kỳ FFmpeg & Âm thanh
 
-- **Giọng đọc:** `edge-tts` với `vi-VN-NamMinhNeural`, `rate="+0%"`, `pitch="-8Hz"`.
+- **Giọng đọc:** `edge-tts` với `vi-VN-NamMinhNeural`, `rate="+4%"`, `pitch="-5Hz"`.
 - **Nhạc nền (BGM):** Chọn ngẫu nhiên file trong `assets/bgm/` (`volume=0.14`) hoặc tự sinh dark low-frequency drone bằng `aevalsrc`.
-- **Màu sắc:** `eq=contrast=1.12:brightness=-0.05:saturation=0.72,vignette=PI/4`.
-- **Phụ đề SRT:** Căn giữa (`Alignment=2`), `FontName=Noto Sans`, `MarginV=42` (tương đương cách đáy ~280px trên khung 1080x1920, tránh vùng chữ & nút TikTok).
+- **Màu sắc & Vignette đáy:** `eq=contrast=1.08:brightness=-0.02:saturation=0.82`, `vignette=PI/5` kèm lớp tối nhẹ ở đáy khung hình để làm nổi phụ đề.
+- **Title Card & Phụ đề ASS (`subtitles.ass`):** `PlayResX=1080`, `PlayResY=1920`, hiện tiêu đề lớn 3 giây đầu (`TitleCard`), phụ đề thoại `Noto Sans` chữ trắng viền đen đặt ở `MarginV=350` (~18% từ đáy, đúng bố cục `@hlkinhdi`).
 - **Sạch metadata:** Luôn gắn `-map_metadata -1`.
 

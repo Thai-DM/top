@@ -572,15 +572,15 @@ async def generate_hero_video(
 def _build_story_scene_prompt(
     idx: int, raw_prompt: str, character_bible: str
 ) -> str:
-    """Keep recurring character appearance & Flow chat continuity across story scenes."""
-    bible_note = f" Characters: {character_bible}." if character_bible else ""
+    """Keep recurring 2D cartoon character look & Flow chat continuity across story scenes."""
+    bible_note = f" Character & art style: {character_bible}." if character_bible else ""
     if idx == 1:
         return (
-            f"Keep consistent characters and dark cinematic horror style throughout this story.{bible_note} "
+            f"Render in clean 2D flat vector cartoon horror animation (thin black ink outlines, muted dark rural colors, NO text overlays).{bible_note} "
             f"Scene 1: {raw_prompt}"
         )
     return (
-        f"Continue the exact same story keeping the exact same characters and dark horror art style.{bible_note} "
+        f"Continue the exact same 2D cartoon story keeping identical character faces, outlines, and muted dark color palette.{bible_note} "
         f"Scene {idx}: {raw_prompt}"
     )
 

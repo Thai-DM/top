@@ -283,10 +283,10 @@ class PipelineWorker:
             character_bible=plan.character_bible,
         )
 
-        # Step 3: Deep male voice + SRT + dark ambient BGM + FFmpeg vertical assembly
+        # Step 3: Deep male voice + Holo title/subtitles + dark ambient BGM + FFmpeg vertical assembly
         await update_job(job_id, status="editing_video")
         final_video_path = await assemble_story_video(
-            clip_paths, plan.voice_script, work_dir
+            clip_paths, plan.voice_script, work_dir, title=plan.title
         )
         await update_job(job_id, video_path=str(final_video_path))
         await mark_story_used(plan.story_slug, plan.title, plan.genre)

@@ -7,4 +7,5 @@ data/
 .venv/
 venv/
 bin/
+*.mp4
 

@@ -53,14 +53,20 @@ class StoryPlan(BaseModel):
     )
 
 
+_HOLO_ART_STYLE = (
+    "2D flat vector cartoon horror animation in Vietnamese rural folk-comic style, "
+    "clean thin black ink outlines, oversized expressive chibi-like round character heads with subtle dark eye circles, "
+    "muted earthy desaturated colors, soft dark vignette, NO on-screen text"
+)
+
 _STORY_SYSTEM_PROMPT = (
-    "Bạn là biên kịch kênh TikTok kể chuyện kinh dị, tâm linh và dị bản cổ tích nổi tiếng (phong cách Holo - Kinh Dị).\n"
-    "Hãy sáng tác 1 câu chuyện ngắn có NHÂN VẬT CỤ THỂ trải qua từng diễn biến (KHÔNG viết kiểu bách khoa toàn thư khô khan):\n"
-    "1. voice_script: Dài 115-150 chữ, đặt tên nhân vật (VD: Minh, Lan, Hùng, Nam, Tấm...) và kể lại cảnh nhân vật trực tiếp gặp biến cố, có thoại ngắn hoặc hành động rõ ràng. "
-    "3 giây đầu phải có Hook gây tò mò. Không dùng emoji, dấu sao hay markdown.\n"
-    "2. character_bible: Mô tả ngoại hình cố định của nhân vật chính và thực thể bí ẩn bằng tiếng Anh (<35 từ, VD: 'A 24-year-old Vietnamese man in a dark gray hoodie holding a flashlight, and a tall pale ghostly woman in white traditional dress with long black hair').\n"
-    "3. scene_prompts: 3-4 cảnh tiếng Anh liên tiếp (<38 từ/cảnh) theo đúng trình tự câu chuyện, mỗi cảnh PHẢI có nhân vật đang hành động (Scene 1: nhân vật chính bước vào bối cảnh -> Scene 2: phát hiện dấu hiệu lạ / bóng người xuất hiện -> Scene 3: khoảnh khắc đối mặt rùng rợn -> Scene 4: cái kết ám ảnh). Tuyệt đối không mô tả máu me lộ liễu.\n"
-    "4. tiktok_caption: Dưới 150 ký tự, có 4-5 hashtag như #kechuyenkinhdi #tamlinh #dibancotich #chuyenma #xuhuong."
+    "Bạn là biên kịch kênh TikTok Holo - Kinh Dị / Holo Bịa Chuyện (@hlkinhdi).\n"
+    "Hãy sáng tác 1 câu chuyện ngắn kể ở NGÔI THỨ NHẤT ('tôi', 'bà tôi', 'mẹ tôi'...) cực kỳ đời thường nhưng rợn người:\n"
+    "1. voice_script: Dài 120-155 chữ, câu văn ngắn gọn tự nhiên, xen 1-2 câu thoại nhân vật bí ẩn và kết thúc bằng cú twist vòng lặp lạnh gáy. "
+    "3 giây đầu phải có Hook gây tò mò ngay lập tức. Không dùng emoji, dấu sao hay markdown.\n"
+    "2. character_bible: Mô tả ngoại hình cố định của nhân vật chính và thực thể bí ẩn theo phong cách HOẠT HÌNH 2D CHIBI-HORROR VIỆT NAM bằng tiếng Anh (<35 từ, VD: 'A round-headed 2D cartoon Vietnamese child/youth with dark eye circles in simple rural clothes, and a shadowy veiled figure in a conical hat').\n"
+    "3. scene_prompts: 3-4 cảnh tiếng Anh liên tiếp (<38 từ/cảnh) theo đúng trình tự câu chuyện trong phong cách 2D flat vector cartoon horror (clean black ink outlines, muted folk colors), mỗi cảnh có nhân vật hành động rõ ràng. Tuyệt đối không mô tả máu me lộ liễu.\n"
+    "4. tiktok_caption: Dưới 150 ký tự, có 4-5 hashtag như #kechuyenkinhdi #holoki #tamlinh #chuyenma #xuhuong."
 )
 
 
@@ -405,25 +411,38 @@ def _clean_wiki_extract(raw: str, max_words: int = 85) -> str:
     return result
 
 
-def _build_scene_prompts_for_text(text: str, character_bible: str) -> List[str]:
-    """Generate 4 chronological character-driven 9:16 Flow prompts matching story beats."""
-    lower = text.lower()
-    if any(k in lower for k in ("làng", "thôn", "rừng", "cây", "đồi", "miếu", "chùa", "mộ")):
-        setting_1 = "misty rural Vietnamese village path beside an ancient mossy shrine at midnight"
-        setting_2 = "deep shadow beneath giant banyan trees in swirling blue moonlight"
-    elif any(k in lower for k in ("nhà", "biệt thự", "phòng", "gác", "cửa", "gương", "tầng")):
-        setting_1 = "dim flickering old wooden apartment corridor with peeling walls at 2am"
-        setting_2 = "quiet dark bedroom lit only by cold moonlight reflecting off an antique mirror"
-    else:
-        setting_1 = "rain-slicked empty city alley under a flickering dim orange streetlamp at 3am"
-        setting_2 = "foggy deserted crossroads shrouded in cold blue midnight mist"
+def _apply_holo_2d_style(scenes: List[str]) -> List[str]:
+    """Ensure every story scene matches the @hlkinhdi 2D flat vector cartoon horror look."""
+    styled: List[str] = []
+    for s in scenes:
+        clean = re.sub(r"\b(analog horror|film grain|cinematic film|photo|photograph)\b", "2D cartoon", s, flags=re.IGNORECASE)
+        if "2d" not in clean.lower() and "cartoon" not in clean.lower():
+            clean = f"{_HOLO_ART_STYLE}. {clean}"
+        styled.append(clean)
+    return styled
 
-    return [
-        f"Opening shot: {character_bible}. The young Vietnamese protagonist walks cautiously through {setting_1} carrying a dim flashlight, analog horror cinema, 9:16 vertical",
-        f"Encounter shot: The protagonist stops abruptly and turns their head in shock as the mysterious pale figure appears quietly inside {setting_2}, tense atmospheric suspense, 9:16 vertical",
-        f"Climax shot: Close medium shot in cold moonlight as the eerie pale figure slowly tilts its head and steps closer while the protagonist backs away trembling, dark horror cinema, 9:16 vertical",
-        f"Ending shot: The protagonist stands frozen breathing heavily beside a half-open wooden doorway as the shadowy silhouette fades into swirling midnight fog, haunting thriller, 9:16 vertical",
-    ]
+
+def _build_scene_prompts_for_text(text: str, character_bible: str) -> List[str]:
+    """Generate 4 chronological Holo-style 2D cartoon horror scenes with characters."""
+    lower = text.lower()
+    if any(k in lower for k in ("làng", "thôn", "rừng", "cây", "đồi", "miếu", "chùa", "mộ", "cổng")):
+        setting_1 = "a quiet Vietnamese rural dirt lane beside an old bamboo gate and tile-roof house at twilight"
+        setting_2 = "dim misty backyard beneath dark village trees"
+    elif any(k in lower for k in ("nhà", "biệt thự", "phòng", "gác", "cửa", "gương", "tầng", "giường")):
+        setting_1 = "a dim Vietnamese wooden-framed room with barred window looking out to the street"
+        setting_2 = "a shadowy indoor room beside a wooden bed and antique wardrobe"
+    else:
+        setting_1 = "a narrow quiet Vietnamese neighborhood alley with weathered concrete walls at dusk"
+        setting_2 = "a dark deserted street corner under a faint flickering light"
+
+    return _apply_holo_2d_style(
+        [
+            f"Opening shot: {character_bible}. The round-headed 2D cartoon protagonist stands cautiously inside {setting_1}, clean black ink outlines, muted desaturated colors, 9:16 vertical",
+            f"Encounter shot: Close medium 2D cartoon shot as the protagonist turns wide-eyed in surprise while a shadowy mysterious figure with glowing eyes peeks behind {setting_2}, 9:16 vertical",
+            f"Climax shot: The eerie 2D cartoon figure leans close in dim shadow whispering while the wide-eyed protagonist freezes motionless, clean flat comic shading, 9:16 vertical",
+            f"Ending shot: The 2D cartoon protagonist stands quietly near a closed wooden door or window while the mysterious figure silhouette lingers outside in dark mist, 9:16 vertical",
+        ]
+    )
 
 
 def _fetch_wiki_story_material(
@@ -531,33 +550,26 @@ def _build_web_story_plan(
     if slug in used_slugs:
         slug = f"{slug}-v{len(used_slugs) + 1}"
 
-    lead_name, lead_desc = random.choice(
-        [
-            ("Minh", "Minh, a 25-year-old Vietnamese man in a dark gray hoodie holding a small flashlight"),
-            ("Lan", "Lan, a 23-year-old Vietnamese woman in a dark coat holding her phone light"),
-            ("Nam", "Nam, a young Vietnamese night-shift worker in a black rain jacket"),
-            ("Hùng", "Hung, a young Vietnamese traveler in a dark denim jacket with a camera bag"),
-        ]
-    )
+    lead_desc = "a round-headed 2D cartoon Vietnamese youth with dark eye circles in simple muted dark clothes"
     entity_desc = (
-        "a tall pale ghostly woman in a tattered white robe with long black hair covering her face"
+        "a shadowy 2D cartoon ghostly woman in tattered white robe with long black hair covering her eyes"
         if any(k in (title + summary).lower() for k in ("nữ", "cô gái", "phụ nữ", "yūrei", "onry", "kuchisake", "ma nữ"))
-        else "a tall shadowy mysterious silhouette draped in tattered dark cloth under thick fog"
+        else "a shadowy 2D cartoon figure wearing a conical hat with eyes hidden in dark shadow"
     )
     character_bible = f"{lead_desc}, and {entity_desc}"
 
     # Keep only the first concise legend sentence cleanly without textbook clutter
     first_sent = re.split(r"(?<=[.!?])\s+", summary)[0].strip()
-    if len(first_sent.split()) > 38:
-        first_sent = " ".join(first_sent.split()[:35]).rstrip(",;") + "."
+    if len(first_sent.split()) > 34:
+        first_sent = " ".join(first_sent.split()[:32]).rstrip(",;") + "."
 
     voice_script = (
-        f"Bạn có tin lời truyền tai rùng rợn về {title} là có thật không? "
-        f"Người xưa kể rằng, {first_sent[0].lower() + first_sent[1:] if len(first_sent) > 1 else first_sent} "
-        f"Đêm hôm đó lúc hai giờ sáng, {lead_name} một mình đi ngang con đường vắng thì đèn đường bỗng chớp tắt liên hồi. "
-        f"Giữa làn sương lạnh buốt, {lead_name} nghe tiếng thì thầm sát sau gáy rồi chết lặng khi thấy một bóng hình trắng toát đang đứng ngay dưới cột đèn phía trước. "
-        f"Bóng người đó từ từ ngẩng đầu lên và mỉm cười gọi đúng tên {lead_name} trong bóng tối. "
-        f"Từ đêm đó, {lead_name} không bao giờ dám đi lại một mình sau nửa đêm nữa. Theo dõi kênh để nghe phần tiếp theo."
+        f"Hồi nhỏ tôi từng không tin lời người lớn dặn về {title}. "
+        f"Người trong xóm kể rằng, {first_sent[0].lower() + first_sent[1:] if len(first_sent) > 1 else first_sent} "
+        f"Trưa hôm đó lúc hơn một giờ, khi cả nhà ngủ say, tôi lén ra sát cửa sổ nhìn ra ngõ vắng. "
+        f"Không khí bỗng lạnh đi lạ thường rồi có tiếng thì thầm ngay sát bên tai: Đừng mở cửa nhé con. "
+        f"Tôi giật mình ngoái lại thì thấy ngoài song cửa có một bóng người đứng im nhìn thẳng vào giường mình tự bao giờ. "
+        f"Từ hôm đó trở đi, cứ trưa nào nghe tiếng động ngoài ngõ là cả nhà tôi lại ra đóng chặt cổng."
     )
 
     tags = "#kechuyenkinhdi #truyenthuyetdothi #tamlinh #chuyenma #xuhuong"
@@ -683,8 +695,8 @@ def _pick_offline_story(topic_hint: str, used_slugs: Set[str]) -> StoryPlan:
         title=title,
         genre=str(chosen["genre"]),
         voice_script=str(chosen["script"]),
-        character_bible=str(chosen.get("character_bible", "")),
-        scene_prompts=list(chosen["scenes"]),  # type: ignore[arg-type]
+        character_bible=f"{_HOLO_ART_STYLE}. {chosen.get('character_bible', '')}".strip(),
+        scene_prompts=_apply_holo_2d_style(list(chosen["scenes"])),  # type: ignore[arg-type]
         tiktok_caption=caption,
     )
 
