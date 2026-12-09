@@ -210,6 +210,22 @@ async def get_recent_jobs(limit: int = 10) -> List[Dict[str, Any]]:
     return [dict(r) for r in rows]
 
 
+async def get_publishable_jobs() -> List[Dict[str, Any]]:
+    """Return jobs that are waiting/draft/interrupted and still have a video_path."""
+    async with aiosqlite.connect(settings.db_path) as db:
+        db.row_factory = aiosqlite.Row
+        async with db.execute(
+            """
+            SELECT * FROM jobs
+            WHERE video_path IS NOT NULL
+              AND status IN ('waiting_approval', 'uploading', 'draft', 'draft_fallback')
+            ORDER BY id ASC
+            """
+        ) as cursor:
+            rows = await cursor.fetchall()
+    return [dict(r) for r in rows]
+
+
 async def is_product_processed(product_id: str) -> bool:
     """Check whether a product_id has already been processed."""
     if not product_id:

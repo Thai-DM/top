@@ -30,11 +30,11 @@ from app.worker import PipelineWorker
 logger = logging.getLogger(__name__)
 
 URL_REGEX = re.compile(r"https?://\S+", re.IGNORECASE)
-QUICK_CMD_REGEX = re.compile(r"^([0-5])(?:\s+(.+))?$")
+QUICK_CMD_REGEX = re.compile(r"^([0-6])(?:\s+(.+))?$")
 
 
 def parse_quick_command(text: str) -> Optional[Tuple[str, str]]:
-    """Parse number/menu shortcuts ('0'..'5', '1 <topic>', 'menu')."""
+    """Parse number/menu shortcuts ('0'..'6', '1 <topic>', 'menu')."""
     cleaned = text.strip()
     if cleaned.lower() == "menu":
         return ("0", "")
@@ -117,7 +117,11 @@ def create_bot_and_dispatcher(worker: PipelineWorker) -> tuple[Bot, Dispatcher]:
                     InlineKeyboardButton(
                         text="5️⃣ Trạng thái hệ thống",
                         callback_data="quick:5",
-                    )
+                    ),
+                    InlineKeyboardButton(
+                        text="6️⃣ Đăng hết video chờ",
+                        callback_data="quick:6",
+                    ),
                 ],
             ]
         )
@@ -154,8 +158,9 @@ def create_bot_and_dispatcher(worker: PipelineWorker) -> tuple[Bot, Dispatcher]:
             "• `3` — 👻 Đặt lịch tự động chạy *STORY*\n"
             "• `4` — 🛍 Đặt lịch tự động chạy *AFFILIATE*\n"
             "• `5` — 📊 Xem trạng thái & số video hôm nay\n"
+            "• `6` — 🚀 Đăng hết các video chờ duyệt / nháp còn trên máy\n"
             "• `0` hoặc `menu` — 📋 Hiện lại bảng này\n\n"
-            "*Lệnh nâng cao:* `/story`, `/scan`, `/limit <số>`, `/mode`, `/pause`, `/resume`, "
+            "*Lệnh nâng cao:* `/story`, `/scan`, `/publish_all`, `/limit <số>`, `/mode`, `/pause`, `/resume`, "
             "`/update_flow`, `/update_tiktok`\n"
             "📌 *Affiliate thủ công:* Gửi trực tiếp **link sản phẩm** hoặc **album 2–5 ảnh**."
         )
@@ -163,6 +168,19 @@ def create_bot_and_dispatcher(worker: PipelineWorker) -> tuple[Bot, Dispatcher]:
             text,
             parse_mode="Markdown",
             reply_markup=_build_quick_menu_keyboard(),
+        )
+
+    async def _trigger_publish_all(target_msg: Message) -> None:
+        queued_ids = await worker.enqueue_publish_all()
+        if not queued_ids:
+            await target_msg.answer(
+                "ℹ️ Hiện không có video chờ duyệt hoặc nháp nào còn file trên máy.\n"
+                "Nếu bạn có bản nháp đã upload sẵn trên TikTok Studio web, mở: https://www.tiktok.com/tiktokstudio/content",
+            )
+            return
+        ids_str = ", ".join(f"#{jid}" for jid in queued_ids)
+        await target_msg.answer(
+            f"🚀 Đã đưa {len(queued_ids)} video ({ids_str}) vào hàng đợi ĐĂNG CÔNG KHAI lần lượt lên TikTok!"
         )
 
     async def _run_quick_action(action: str, extra: str, target_msg: Message) -> None:
@@ -196,10 +214,16 @@ def create_bot_and_dispatcher(worker: PipelineWorker) -> tuple[Bot, Dispatcher]:
             )
         elif action == "5":
             await target_msg.answer(await _format_status_text(), parse_mode="Markdown")
+        elif action == "6":
+            await _trigger_publish_all(target_msg)
 
     @router.message(Command("start", "help", "menu"))
     async def cmd_help(message: Message) -> None:
         await _send_menu(message)
+
+    @router.message(Command("publish_all"))
+    async def cmd_publish_all(message: Message) -> None:
+        await _trigger_publish_all(message)
 
     @router.message(Command("status"))
     async def cmd_status(message: Message) -> None:

@@ -66,11 +66,12 @@ Hugging Face Free Tier sẽ sleep sau 48h không có HTTP traffic. Hãy tạo cr
 
 ## Lệnh điều khiển trên Telegram Bot
 
-- **Menu gõ phím nhanh (`0`–`5` hoặc `/menu`)**:
+- **Menu gõ phím nhanh (`0`–`6` hoặc `/menu`)**:
   - `1` (hoặc `1 <chủ đề>`): Tạo ngay 1 video kể truyện kinh dị kiểu `@hlkinhdi`.
   - `2`: Tạo ngay 1 video Affiliate (tự quét sàn TikTok Shop).
-  - `3` / `4`: Đổi chế độ lịch tự động `09:00` & `19:00` sang `STORY` hoặc `AFFILIATE`.
+  - `3` / `4`: Đổi chế độ lịch tự động sang `STORY` hoặc `AFFILIATE`.
   - `5`: Xem trạng thái bot nhanh.
+  - `6` (hoặc `/publish_all`): Đăng hết các video chờ duyệt / nháp còn file trên máy lên TikTok.
   - `0` / `menu`: Mở lại menu kèm nút bấm.
 - `/status`: Xem trạng thái bot, chế độ nội dung, chế độ đăng, số video đã đăng hôm nay.
 - `/story [chủ đề]`: Dựng ngay 1 video kể truyện kinh dị/tâm linh kiểu `@hlkinhdi`.

@@ -19,6 +19,7 @@ from app.database import (
     can_post_today,
     create_job,
     get_job,
+    get_publishable_jobs,
     mark_product_processed,
     mark_story_used,
     update_job,
@@ -138,16 +139,40 @@ class PipelineWorker:
         await update_job(job_id, status="cancelled")
         self._cleanup_job_dir(job_id)
 
+    async def enqueue_publish_all(self) -> List[int]:
+        """Queue all unpublished local final.mp4 jobs (waiting_approval / draft / interrupted)."""
+        jobs = await get_publishable_jobs()
+        queued_ids: List[int] = []
+        for job in jobs:
+            jid = int(job["id"])
+            vpath = Path(str(job.get("video_path") or ""))
+            if jid == self.current_job_id or not vpath.exists():
+                continue
+            await self.enqueue_approved_upload(jid, PublishMode.AUTO_POST)
+            queued_ids.append(jid)
+        return queued_ids
+
     def _job_dir(self, job_id: int) -> Path:
         path = settings.jobs_dir / f"job_{job_id}"
         path.mkdir(parents=True, exist_ok=True)
         return path
 
-    def _cleanup_job_dir(self, job_id: int) -> None:
+    def _cleanup_job_dir(self, job_id: int, keep_final: bool = False) -> None:
         path = settings.jobs_dir / f"job_{job_id}"
-        if path.exists():
+        if not path.exists():
+            return
+        if not keep_final:
             shutil.rmtree(path, ignore_errors=True)
             logger.info("Cleaned up temp directory for job #%d", job_id)
+            return
+        for item in path.iterdir():
+            if item.name == "final.mp4":
+                continue
+            if item.is_dir():
+                shutil.rmtree(item, ignore_errors=True)
+            else:
+                item.unlink(missing_ok=True)
+        logger.info("Cleaned temp assets for draft job #%d (kept final.mp4)", job_id)
 
     async def _notify_text(
         self,
@@ -593,5 +618,6 @@ class PipelineWorker:
             f"• Chi tiết: {result.message}"
         )
         await self._send_video_report(video_path, report)
-        self._cleanup_job_dir(job_id)
+        # Keep final.mp4 if saved as draft so user can re-publish later via /publish_all or '6'
+        self._cleanup_job_dir(job_id, keep_final=(result.status != "posted"))
 
