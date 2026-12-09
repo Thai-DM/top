@@ -6,14 +6,20 @@ import asyncio
 import logging
 import re
 from pathlib import Path
-from typing import Any, Awaitable, Callable, Dict, List
+from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple
 
 from aiogram import BaseMiddleware, Bot, Dispatcher, F, Router
 from aiogram.filters import Command, CommandObject
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.fsm.storage.memory import MemoryStorage
-from aiogram.types import CallbackQuery, Message, TelegramObject
+from aiogram.types import (
+    CallbackQuery,
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    Message,
+    TelegramObject,
+)
 
 from app.config import ContentMode, PublishMode, settings
 from app.database import get_today_posts_count, save_runtime_setting
@@ -23,6 +29,23 @@ from app.worker import PipelineWorker
 logger = logging.getLogger(__name__)
 
 URL_REGEX = re.compile(r"https?://\S+", re.IGNORECASE)
+QUICK_CMD_REGEX = re.compile(r"^([0-5])(?:\s+(.+))?$")
+
+
+def parse_quick_command(text: str) -> Optional[Tuple[str, str]]:
+    """Parse number/menu shortcuts ('0'..'5', '1 <topic>', 'menu')."""
+    cleaned = text.strip()
+    if cleaned.lower() == "menu":
+        return ("0", "")
+    match = QUICK_CMD_REGEX.match(cleaned)
+    if not match:
+        return None
+    action = match.group(1)
+    extra = (match.group(2) or "").strip()
+    # Allow free-text topic after '1 '; require exact digit for 0, 2..5
+    if action != "1" and extra:
+        return None
+    return (action, extra)
 
 
 class SessionUpdateState(StatesGroup):
@@ -66,24 +89,39 @@ def create_bot_and_dispatcher(worker: PipelineWorker) -> tuple[Bot, Dispatcher]:
     media_group_buffer: Dict[str, List[Message]] = {}
     media_group_tasks: Dict[str, asyncio.Task[None]] = {}
 
-    @router.message(Command("start", "help"))
-    async def cmd_help(message: Message) -> None:
-        await message.answer(
-            "🤖 *TikTok Zero-Touch Automation Bot*\n\n"
-            "• `/status` — Xem trạng thái bot, chế độ nội dung, đăng & số video hôm nay\n"
-            "• `/story [chủ đề]` — Tạo ngay 1 video kể truyện kinh dị kiểu `@hlkinhdi`\n"
-            "• `/scan` — Chạy ngay luồng tự động theo `CONTENT_MODE` hiện tại\n"
-            "• `/content <STORY|AFFILIATE>` — Chuyển chế độ Kể truyện / Affiliate\n"
-            "• `/mode <AUTO_POST|AUTO_DRAFT|APPROVAL>` — Đổi chế độ đăng\n"
-            "• `/pause` | `/resume` — Tạm dừng / Bật lại lịch tự động\n"
-            "• `/update_flow` — Cập nhật nóng `google_flow.json`\n"
-            "• `/update_tiktok` — Cập nhật nóng `tiktok.json`\n\n"
-            "📌 *Affiliate thủ công:* Gửi trực tiếp **link sản phẩm** hoặc **album 2–5 ảnh**.",
-            parse_mode="Markdown",
+    def _build_quick_menu_keyboard() -> InlineKeyboardMarkup:
+        return InlineKeyboardMarkup(
+            inline_keyboard=[
+                [
+                    InlineKeyboardButton(
+                        text="1️⃣ Tạo Truyện Ma",
+                        callback_data="quick:1",
+                    ),
+                    InlineKeyboardButton(
+                        text="2️⃣ Tạo Affiliate (Quét sàn)",
+                        callback_data="quick:2",
+                    ),
+                ],
+                [
+                    InlineKeyboardButton(
+                        text="3️⃣ Lịch -> Truyện Ma",
+                        callback_data="quick:3",
+                    ),
+                    InlineKeyboardButton(
+                        text="4️⃣ Lịch -> Affiliate",
+                        callback_data="quick:4",
+                    ),
+                ],
+                [
+                    InlineKeyboardButton(
+                        text="5️⃣ Trạng thái hệ thống",
+                        callback_data="quick:5",
+                    )
+                ],
+            ]
         )
 
-    @router.message(Command("status"))
-    async def cmd_status(message: Message) -> None:
+    async def _format_status_text() -> str:
         today_count = await get_today_posts_count()
         auto_state = "Đang bật 🟢" if settings.auto_scan_enabled else "Đang tạm dừng ⏸"
         hours_str = ", ".join(f"{h:02d}:00" for h in settings.auto_scan_hours)
@@ -95,7 +133,7 @@ def create_bot_and_dispatcher(worker: PipelineWorker) -> tuple[Bot, Dispatcher]:
             else f"• Ngành hàng: `{settings.target_category}`\n"
         )
 
-        await message.answer(
+        return (
             f"📊 *TRẠNG THÁI HỆ THỐNG*\n"
             f"• Chế độ nội dung: `{settings.content_mode.value}`\n"
             f"• Chế độ đăng: `{settings.publish_mode.value}`\n"
@@ -103,9 +141,68 @@ def create_bot_and_dispatcher(worker: PipelineWorker) -> tuple[Bot, Dispatcher]:
             f"{topic_line}"
             f"• Video đã đăng hôm nay: `{today_count}/{settings.max_posts_per_day}`\n"
             f"• Hàng đợi đang chờ: `{worker.queue.qsize()}` | Đang chạy job: `{worker.current_job_id or 'Không'}`\n"
-            f"• Session Flow: {flow_ok} | Session TikTok: {tt_ok}",
-            parse_mode="Markdown",
+            f"• Session Flow: {flow_ok} | Session TikTok: {tt_ok}"
         )
+
+    async def _send_menu(target_msg: Message, prefix: str = "") -> None:
+        text = (
+            f"{prefix}🤖 *TikTok Zero-Touch — Menu Chọn Nhanh*\n\n"
+            "*Gõ số (hoặc bấm nút bên dưới):*\n"
+            "• `1` _(hoặc `1 <chủ đề>`)_ — 👻 Tạo ngay video Kể truyện kinh dị\n"
+            "• `2` — 🛍 Tạo ngay video Affiliate (quét sàn)\n"
+            "• `3` — 👻 Đặt lịch 09:00 & 19:00 chạy *STORY*\n"
+            "• `4` — 🛍 Đặt lịch 09:00 & 19:00 chạy *AFFILIATE*\n"
+            "• `5` — 📊 Xem trạng thái & số video hôm nay\n"
+            "• `0` hoặc `menu` — 📋 Hiện lại bảng này\n\n"
+            "*Lệnh nâng cao:* `/story`, `/scan`, `/mode`, `/pause`, `/resume`, "
+            "`/update_flow`, `/update_tiktok`\n"
+            "📌 *Affiliate thủ công:* Gửi trực tiếp **link sản phẩm** hoặc **album 2–5 ảnh**."
+        )
+        await target_msg.answer(
+            text,
+            parse_mode="Markdown",
+            reply_markup=_build_quick_menu_keyboard(),
+        )
+
+    async def _run_quick_action(action: str, extra: str, target_msg: Message) -> None:
+        if action == "0":
+            await _send_menu(target_msg)
+        elif action == "1":
+            job_id = await worker.enqueue_story(
+                topic_hint=extra,
+                source="story_quick_1",
+            )
+            topic_note = f" (chủ đề: {extra})" if extra else " (tự chọn truyện chưa trùng)"
+            await target_msg.answer(
+                f"👻 [Phím 1] Đã tạo Job kể chuyện #{job_id}{topic_note} vào hàng đợi."
+            )
+        elif action == "2":
+            job_id = await worker.enqueue_auto_scan(source="affiliate_quick_2")
+            await target_msg.answer(
+                f"🛍 [Phím 2] Đã tạo Job Affiliate #{job_id} (Auto-Discover {settings.target_category}) vào hàng đợi."
+            )
+        elif action == "3":
+            settings.content_mode = ContentMode.STORY
+            await save_runtime_setting("content_mode", ContentMode.STORY.value)
+            await target_msg.answer(
+                "👻 [Phím 3] Đã chuyển chế độ mặc định & lịch tự động sang Kể truyện kinh dị (STORY)."
+            )
+        elif action == "4":
+            settings.content_mode = ContentMode.AFFILIATE
+            await save_runtime_setting("content_mode", ContentMode.AFFILIATE.value)
+            await target_msg.answer(
+                "🛍 [Phím 4] Đã chuyển chế độ mặc định & lịch tự động sang Affiliate (AFFILIATE)."
+            )
+        elif action == "5":
+            await target_msg.answer(await _format_status_text(), parse_mode="Markdown")
+
+    @router.message(Command("start", "help", "menu"))
+    async def cmd_help(message: Message) -> None:
+        await _send_menu(message)
+
+    @router.message(Command("status"))
+    async def cmd_status(message: Message) -> None:
+        await message.answer(await _format_status_text(), parse_mode="Markdown")
 
     @router.message(Command("scan"))
     async def cmd_scan(message: Message) -> None:
@@ -226,6 +323,13 @@ def create_bot_and_dispatcher(worker: PipelineWorker) -> tuple[Bot, Dispatcher]:
     async def handle_tiktok_json_upload(message: Message, state: FSMContext) -> None:
         await _process_session_document(message, "tiktok", state)
 
+    @router.callback_query(F.data.startswith("quick:"))
+    async def cb_quick_action(callback: CallbackQuery) -> None:
+        action = callback.data.split(":", 1)[1]
+        await callback.answer()
+        if callback.message:
+            await _run_quick_action(action, "", callback.message)
+
     # Approval mode inline callbacks
     @router.callback_query(F.data.startswith("approve_post:"))
     async def cb_approve_post(callback: CallbackQuery) -> None:
@@ -312,17 +416,19 @@ def create_bot_and_dispatcher(worker: PipelineWorker) -> tuple[Bot, Dispatcher]:
     async def handle_text_url(message: Message) -> None:
         text = (message.text or "").strip()
         match = URL_REGEX.search(text)
-        if not match:
-            await message.answer(
-                "💡 Gửi **link sản phẩm** (TikTok Shop/Shopee/Instagram), **album 2–5 ảnh**, "
-                "hoặc dùng `/help` để xem danh sách lệnh.",
-                parse_mode="Markdown",
-            )
+        if match:
+            url = match.group(0)
+            job_id = await worker.enqueue_url(url)
+            await message.answer(f"🔗 Đã nhận liên kết sản phẩm -> Tạo Job #{job_id} vào hàng đợi.")
             return
 
-        url = match.group(0)
-        job_id = await worker.enqueue_url(url)
-        await message.answer(f"🔗 Đã nhận liên kết sản phẩm -> Tạo Job #{job_id} vào hàng đợi.")
+        quick = parse_quick_command(text)
+        if quick is not None:
+            action, extra = quick
+            await _run_quick_action(action, extra, message)
+            return
+
+        await _send_menu(message, prefix="💡 Không rõ yêu cầu.\n\n")
 
     dp.include_router(router)
     return bot, dp
